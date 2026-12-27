@@ -6,13 +6,17 @@ repository. `CLAUDE.md` only imports this file; edit this one.
 **Planning Hub** is a dashboard web app that hosts estimation and planning
 tools for Critical Manufacturing (CM) projects. It has a FastAPI server
 (`src/server`) and a React SPA (`src/client`), shipped as two Docker images
-and deployed to OpenShift with a Helm chart. User-facing documentation is in
-`README.md`.
+and deployed to OpenShift with a Helm chart.
+
+- `README.md`: overview and how to run the app.
+- `docs/monte-carlo.md`, `docs/release-plan.md`: user guide of each tool.
+- `docs/architecture.md`: detailed architecture (code maps, data model, API,
+  MCP tools, authentication, client state). Read the relevant section before
+  changing `src/`.
 
 ## What this is
 
-The hub groups its tools by category (sidebar + home page cards, registered
-in `src/client/src/lib/tools.ts`):
+The hub groups its tools by category.
 
 - **Estimations → Monte Carlo** (`/monte-carlo`). Forecasts how many
   sprints a team needs to reach a target (Items Resolved or Story Points) by
@@ -23,11 +27,9 @@ in `src/client/src/lib/tools.ts`):
   Results. The statistics run on the server.
 - **Planning → Release Plan** (`/release-plan`). An interactive board for
   planning which Epics/Features land in which milestone or sprint
-  (drag-and-drop, table view, pivoted view). Boards are created from a JSON
-  file or from Azure DevOps, can be synced from Azure DevOps, saved/loaded
-  as JSON and exported to PNG. The board logic is client-only and
-  autosaves to localStorage; the server is only used as the Azure DevOps
-  proxy.
+  (drag-and-drop, table view, pivoted view). Boards are created and synced
+  from Azure DevOps, saved in PostgreSQL and exported to PNG. The board logic
+  runs on the client; the server stores the boards and proxies Azure DevOps.
 
 ## Architecture
 
@@ -48,41 +50,19 @@ in `src/client/src/lib/tools.ts`):
                                   └──────────────────────────┘
 ```
 
-- The **client** serves the SPA. In production the ingress sends `/api` straight
-  to the server (the diagram omits it); with docker compose the client's nginx
-  proxies `/api/` instead (`API_UPSTREAM`, default `http://server:8000`).
-- The **server** keeps no session state of its own beyond the auth cookie:
-  the SPA keeps the working state (validated sprint summary, simulation
-  results, Release Plan board) and sends what each request needs. Every 422
-  response is `{errors: [str]}`.
-- **Authentication**: OIDC login (authorization code + PKCE) run by the server; a signed
-  session cookie holds only the user id; every `/api` route except
-  `/api/health` and `/api/auth/*` needs it (`/api/mcp` takes a bearer token instead), and state-changing
-  requests need the `X-Requested-With` CSRF header. The SPA guards its routes
-  and shows the user in the sidebar footer. Users save Azure DevOps projects
-  and PATs in **Settings** (`/api/settings/ado-credentials`); PATs are
-  Fernet-encrypted (`PAT_ENCRYPTION_KEY`) and never returned (only the last 4
-  characters). Release Plan boards are owner-scoped (`owner_id`; unowned
-  boards are visible to all). See `specs/authentication.md` and
-  `plans/oauth-authentication.md`.
-- **Azure DevOps** is reached only through the server
-  (`/api/ado/*`). The SPA never holds a PAT: the connect and sync modals
-  send only the project URL and the server uses the signed-in user's stored PAT
-  (a `pat` in the request, used by tests and API clients, wins);
-  `ADO_ALLOWED_HOSTS` limits which hosts may be called.
-- **MCP endpoint** (`POST /api/mcp`): the server also exposes the Release
-  Plan to AI agents as an MCP server (Streamable HTTP, stateless JSON mode, so
-  any replica answers). It calls `app/services` directly, requires an OIDC
-  access token (`Authorization: Bearer`, validated against the provider's JWKS;
-  plans are owned by that user; open when `AUTH_ENABLED` is false). It never
-  takes a PAT: tools get the Azure DevOps project *name* and read the URL and
-  PAT from the user's saved projects (needs sign-in). Allowed
-  Host headers come from `MCP_ALLOWED_HOSTS`; board links use
-  `PUBLIC_BASE_URL`. Clients discover the login through RFC 9728 metadata
-  served unauthenticated at the host root, `GET
-  /.well-known/oauth-protected-resource`.
-  See `specs/mcp_server.md`.
-- A diagram is also available in `docs/architecture.png`.
+- **Client**: keeps the working state and sends what each request needs. The
+  browser only talks to one origin; `/api` is routed to the server.
+- **Server**: stateless apart from the database. Routes stay thin and the
+  business logic lives in `app/services`. Every 422 is `{errors: [str]}`.
+- **Authentication**: OIDC login run by the server, with a signed session
+  cookie. State-changing requests need a CSRF header; `/api/mcp` takes a
+  bearer token instead.
+- **Azure DevOps**: reached only through the server, with the PAT each user
+  saves in Settings (encrypted, never returned).
+- **MCP**: lets AI agents build Release Plans. Agents send only planning
+  decisions, never a PAT; the server fills in the rest from Azure DevOps.
+
+Details and file names: `docs/architecture.md`.
 
 ### Production workload (Helm)
 
@@ -129,40 +109,6 @@ push both images) → git tag.
   checkboxes, update phase status, write the Phase Summary). Create a new
   plan only when the user explicitly asks for one or references a planning
   skill such as `real-work` (see **Planning** below).
-
-### Server — `src/server`
-
-Python 3.12, FastAPI, pandas/NumPy, httpx.
-
-| Path | Purpose |
-| --- | --- |
-| `app/main.py` | App factory: mounts routers under `/api` and `/api/ado`, converts validation errors to `{errors}`. |
-| `app/config.py` | Settings from the environment (`ADO_ALLOWED_HOSTS`, `ADO_TIMEOUT_SECONDS`, `ADO_DESCRIPTION_MAX_CHARS`, `DB_*`, `MCP_ALLOWED_HOSTS`, `PUBLIC_BASE_URL`, `OIDC_*`, `SESSION_SECRET`, `PAT_ENCRYPTION_KEY`, `AUTH_*`). |
-| `app/schemas.py` | Pydantic request/response models — the API contract. |
-| `app/api/auth_routes.py`, `app/api/deps.py` | OIDC login/callback/me/logout; `require_user` and `require_csrf` dependencies. |
-| `app/api/routes.py` | Monte Carlo: `GET /health`, `POST /validate`, `POST /simulate`. |
-| `app/api/ado_routes.py` | Azure DevOps proxy: `POST /ado/connect`, `/ado/backlog`, `/ado/sprint-history` (`pat` optional: falls back to the user's saved PAT). |
-| `app/api/settings_routes.py` | The user's saved ADO credentials: `/settings/ado-credentials` (list/create/update/delete; PAT encrypted, never returned). |
-| `app/mcp_server/` | MCP server mounted at `/api/mcp`: `server.py` (server, ASGI app, host/body limits), `plan_tools.py` and `ado_tools.py` (the 7 tools; create/update take only decisions: flat `projectName`, `scopeType`, `scopePath` (create/validate), milestones, `epicOrder`, `assignments`), `projects.py` (saved project name -> connection + PAT), `errors.py`, `deps.py` (test seam). |
-| `app/services/` | All business logic (routes stay thin): `validation` (form guardrails), `data_processing` (Excel parsing, sprint summary), `simulation` + `forecast` (vectorized NumPy Monte Carlo, percentiles, dates, histogram), `ado_*` (ADO client, URL rules, backlog and sprint-history reads), `ado_http` (shared ADO HTTP client for routes and MCP tools), `plan_board` (strict Release Plan board validator, used by MCP only as the last check), `plan_from_backlog` (MCP only: parses the agent's decisions and builds the full board from a fresh ADO fetch, mirroring the client's `fromBacklog.ts`), `credentials` (Fernet-encrypted per-user PATs, canonical project URL), `plans` (plan storage, owner-scoped). |
-| `tests/` | pytest suite (unit, route, end-to-end incl. performance limits). |
-
-### Client — `src/client`
-
-Vite + React 18 + TypeScript + Tailwind 3, react-router, Vitest. Code is
-organized **per tool** (`monteCarlo/`, `releasePlan/`, shared `ado/`), with
-shared hub pieces at the top level.
-
-| Path | Purpose |
-| --- | --- |
-| `src/main.tsx`, `src/App.tsx` | Entry point and routes. |
-| `src/pages/` | One component per route (`monteCarlo/` subfolder for its wizard). |
-| `src/components/` | Shared hub UI (layout, sidebar, toasts, dialogs, icons) plus per-tool folders `monteCarlo/`, `releasePlan/`, `ado/`. |
-| `src/lib/` | Non-UI logic. `tools.ts` = tool registry (add a tool here + routes in `App.tsx`). Per tool: `types.ts` + `api.ts` mirror the server schemas; `releasePlan/` holds the pure board logic (validation, reducer, layout, storage, export). |
-| `src/authStore.tsx`, `src/settingsStore.tsx`, `src/pages/LoginPage.tsx`, `src/components/settings/` | Signed-in user and route guard; saved Azure DevOps projects (Settings modal, project pickers in the connect/sync modals). |
-| `src/monteCarloStore.tsx`, `src/releasePlanStore.tsx` | Per-tool state (React context). Monte Carlo is in memory only; Release Plan autosaves to localStorage. |
-| `src/test/` | Test helpers and fixtures (`render.tsx` → `renderAt`, DnD/canvas mocks). |
-| `Dockerfile`, `nginx.conf.template` | Build → nginx-unprivileged image, `/api` proxy. |
 
 ## Development workflow and subagents
 
@@ -249,8 +195,10 @@ plan):
    At most 3 Develop ↔ QA cycles; if defects remain, stop and report to the
    user. Minor findings don't block; list them in the final report.
 5. **Wrap up** — update the plan if there is one (checkboxes, phase
-   status, Phase Summary) and the docs (`AGENTS.md`, `README.md`) when the
-   architecture or usage changed. Report per phase: agents used, files
+   status, Phase Summary) and the docs when the architecture
+   (`docs/architecture.md`), usage (`README.md`, the tool guides
+   in `docs/`) or workflow and deployment
+   (`AGENTS.md`) changed. Report per phase: agents used, files
    changed, tests added (unit vs. integration/e2e), verification results,
    Develop ↔ QA iterations and outstanding minor findings. Don't commit
    unless asked.

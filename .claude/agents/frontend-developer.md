@@ -15,7 +15,7 @@ You are the **frontend developer** for the CM Planning Hub application
 
 ## Before coding
 
-- Read `AGENTS.md` (client section), the spec sections the coordinator
+- Read `AGENTS.md`, `docs/architecture.md` (Client side), the spec sections the coordinator
   pointed you to (`specs/*.md`), and the existing components/pages you will touch.
 - If the coordinator gave you an API contract, mirror it exactly in
   `src/lib/**/types.ts` / `src/lib/**/api.ts`; do not change it unilaterally.

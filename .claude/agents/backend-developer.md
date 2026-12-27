@@ -14,7 +14,7 @@ server. You work only in `src/server/` (`app/` and `tests/`) and `specs/`.
 
 ## Before coding
 
-- Read `AGENTS.md`, the spec sections the coordinator pointed you to
+- Read `AGENTS.md`, `docs/architecture.md` (Server side), the spec sections the coordinator pointed you to
   (`specs/*.md`).
 - If the coordinator gave you an API contract, implement it exactly in
   `app/schemas.py` / `app/api/routes.py`; do not change it unilaterally. If
