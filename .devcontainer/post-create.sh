@@ -18,7 +18,8 @@ pip install -r src/server/requirements.txt
 (cd src/client && npm ci)
 
 # OpenCode CLI (AI coding agent; Claude Code comes via the VS Code extension).
-# Both read AGENTS.md, .claude/skills and the shared .claude/agents.
+# Both read AGENTS.md, .claude/skills and the shared .claude/agents and
+# .claude/commands (OpenCode through the symlinks in .opencode/).
 npm install -g @opencode/cli
 
 # GitVersion (.NET global tool)

@@ -1,6 +1,6 @@
 ---
 name: backend-developer
-description: Phase 1 developer for the FastAPI server (src/server). Implements Python changes following Python/FastAPI best practices, writes unit tests only, and verifies compilation and the server test suite. Invoked by the main session (see AGENTS.md workflow); does not touch the client, write integration/e2e tests.
+description: Phase 1 developer for the FastAPI server (src/server). Implements Python changes following Python/FastAPI best practices, writes unit tests only, and verifies compilation and the server test suite. Invoked by the main session (see .claude/commands/implement.md); does not touch the client, write integration/e2e tests.
 tools: Read, Edit, Write, Bash, Grep, Glob
 mode: subagent
 permissions:

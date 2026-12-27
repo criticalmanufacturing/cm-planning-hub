@@ -112,13 +112,14 @@ push both images) → git tag.
 
 ## Development workflow and subagents
 
-Three subagents are defined in `.claude/agents/` (Claude Code). OpenCode
-uses the same files through per-file symlinks in `.opencode/agents/`
+Three subagents are defined in `.claude/agents/` and the `/implement`
+command in `.claude/commands/` (Claude Code). OpenCode uses the same files
+through per-file symlinks in `.opencode/agents/` and `.opencode/commands/`
 (OpenCode does not follow a symlinked directory). Edit them only in
-`.claude/agents/`, and when adding an agent also add its symlink:
-`ln -s ../../.claude/agents/<name>.md .opencode/agents/<name>.md`. Each
-file carries both Claude (`name`, `tools`) and OpenCode (`mode`,
-`permissions`) frontmatter.
+`.claude/`, and when adding an agent or command also add its symlink, e.g.
+`ln -s ../../.claude/agents/<name>.md .opencode/agents/<name>.md`. Agent
+files carry both Claude (`name`, `tools`) and OpenCode (`mode`,
+`permissions`) frontmatter; each tool ignores the other's keys.
 
 | Subagent | Area | Writes |
 | --- | --- | --- |
@@ -158,62 +159,18 @@ Implementation of a plan starts only when the user later asks for it.
 
 ### Implementation
 
-The **main session is the coordinator**: it prepares, delegates, verifies
-and reports. For any feature or fix that changes `src/server` or
-`src/client` (implementing a reviewed plan, or a direct request without a
-plan):
+Started with `/implement` (Claude Code and OpenCode), which takes a plan
+or, for small and quick changes, a description:
 
-1. **Prepare** — read the request, the plan (if any; follow its "For
-   Future Agents" section), the relevant `specs/` and `plans/`. Split the
-   work into a backend task and a frontend task. If the change crosses the
-   API, take the API contract from the plan or write it once, and give the
-   identical contract to both developers. Record a baseline
-   (`git status --short` and the current pass/fail state of the
-   verification commands) so pre-existing failures are not blamed on, or
-   hidden by, this work. In a fresh worktree run `cd src/client && npm ci`
-   first.
-2. **Develop** — launch `backend-developer` and `frontend-developer` **in
-   parallel** (one message, two subagent calls). Give each: the user's goal,
-   its own task, the shared API contract, the relevant spec sections and the
-   files you expect it to touch. Skip an agent only if its side clearly
-   needs no change. When both finish, **re-run the verification commands
-   yourself** — never advance on an agent's word alone. Exit criteria:
-   server compiles and its tests pass; client build (type-check) and tests
-   pass; each developer added/updated unit tests for its change and no
-   integration/e2e tests; changes stay in each agent's area
-   (`git diff --stat`). On failure, send the output back to the responsible
-   developer and re-verify. Never move on with a red build or test.
-3. **QA** — only after Develop passes, launch `qa-engineer` with the goal,
-   the API contract, the changed files (`git diff --stat` against the
-   baseline) and the relevant specs. It reviews against specs and best
-   practices, adds **integration / end-to-end tests**, never changes
-   production code, and reports Blocker / Major / Minor findings. Exit
-   criteria: no open Blocker/Major findings, and the full verification
-   commands still pass (re-run them yourself).
-4. **Fix loop** — send each Blocker/Major finding back to the responsible
-   developer, re-verify the Develop exit criteria, then re-run QA in full.
-   At most 3 Develop ↔ QA cycles; if defects remain, stop and report to the
-   user. Minor findings don't block; list them in the final report.
-5. **Wrap up** — update the plan if there is one (checkboxes, phase
-   status, Phase Summary) and the docs when the architecture
-   (`docs/architecture.md`), usage (`README.md`, the tool guides
-   in `docs/`) or workflow and deployment
-   (`AGENTS.md`) changed. Report per phase: agents used, files
-   changed, tests added (unit vs. integration/e2e), verification results,
-   Develop ↔ QA iterations and outstanding minor findings. Don't commit
-   unless asked.
-
-While coordinating, the main session does not write production code or
-tests itself, and uses the shell only for verification (tests, builds,
-`git diff`, `git status`) — never to commit, push or stash.
-
-Verification commands (all must pass):
-
-```bash
-python3 -m compileall -q src/server/app
-python3 -m pytest src/server -q
-cd src/client && npm run build && npm test -- --run
+```text
+/implement plans/<name>.md [phases or tasks]   # no scope = everything not done yet
+/implement <description of the change>
 ```
+
+The workflow (Prepare → Develop → QA → Fix loop → Wrap up), its exit criteria
+and the verification commands are defined in `.claude/commands/implement.md`.
+For any other request that changes `src/server` or `src/client`, read that
+file and follow it.
 
 ## Commands
 
