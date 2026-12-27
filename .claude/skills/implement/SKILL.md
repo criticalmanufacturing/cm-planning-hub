@@ -1,4 +1,5 @@
 ---
+name: implement
 description: Implement a plan from plans/ as written, or a small change described in free text, using the developer and QA subagents
 argument-hint: <plans/name.md> [phases or tasks] | <description of a small change>
 disable-model-invocation: true
@@ -7,10 +8,11 @@ disable-model-invocation: true
 Implement an existing plan exactly as it is described, or a small change
 described in free text.
 
-Input: `$ARGUMENTS`
-
-(If you are reading this file because `AGENTS.md` sent you here, the input is
-the user's request.)
+The **input** is the text the user gave when invoking this skill: whatever
+follows `/implement` or `@implement`. Depending on the tool, it is added at the
+very end of these instructions or appears only
+in the user's message. If `AGENTS.md` sent you here, the input is the user's
+request.
 
 ## 1. Resolve the input
 

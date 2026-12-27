@@ -1,6 +1,6 @@
 ---
 name: frontend-developer
-description: Phase 1 developer for the React + TypeScript SPA (src/client). Implements client changes following React/TypeScript best practices, writes unit tests only (Vitest + Testing Library), and verifies the type-check/build and the client test suite. Invoked by the main session (see .claude/commands/implement.md); does not touch the server, write integration/e2e tests.
+description: Phase 1 developer for the React + TypeScript SPA (src/client). Implements client changes following React/TypeScript best practices, writes unit tests only (Vitest + Testing Library), and verifies the type-check/build and the client test suite. Invoked by the main session (see .claude/skills/implement/SKILL.md); does not touch the server, write integration/e2e tests.
 tools: Read, Edit, Write, Bash, Grep, Glob
 mode: subagent
 permissions:
