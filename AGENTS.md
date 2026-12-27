@@ -110,16 +110,9 @@ push both images) → git tag.
   plan only when the user explicitly asks for one or references a planning
   skill such as `real-work` (see **Planning** below).
 
-## Development workflow and subagents
+## Development workflow, subagents and skills
 
-Three subagents are defined in `.claude/agents/` and the `/implement`
-command in `.claude/commands/` (Claude Code). OpenCode uses the same files
-through per-file symlinks in `.opencode/agents/` and `.opencode/commands/`
-(OpenCode does not follow a symlinked directory). Edit them only in
-`.claude/`, and when adding an agent or command also add its symlink, e.g.
-`ln -s ../../.claude/agents/<name>.md .opencode/agents/<name>.md`. Agent
-files carry both Claude (`name`, `tools`) and OpenCode (`mode`,
-`permissions`) frontmatter; each tool ignores the other's keys.
+Three subagents are defined in `.claude/agents/`:
 
 | Subagent | Area | Writes |
 | --- | --- | --- |
@@ -127,18 +120,25 @@ files carry both Claude (`name`, `tools`) and OpenCode (`mode`,
 | `frontend-developer` | `src/client`, `specs/` | React/TS changes + **unit tests** only |
 | `qa-engineer` | review of the change, tests, `specs/` | **integration / end-to-end tests** only; never production code |
 
+Two skills are defined in `.claude/skills/`:
+
+| Skill | Use | Invoked by |
+| --- | --- | --- |
+| `implement` | implements a plan, or a small change, with the subagents | the user only (`/implement`) |
+| `real-work` | writes a plan as a resumable file with phases and checkboxes | the user or the agent, when planning is requested |
+
 Work is split into two separate steps, each started by its own user
 prompt: **Planning** (only when asked) and **Implementation**. Never move
 from one to the other in the same turn.
 
 **Models.** Planning runs in the main conversation, on its model. The
-implementation subagents run on **Sonnet 5.5**. That default lives in each
+implementation subagents run on **Sonnet 5.6**. That default lives in each
 harness's config, not in the agent files:
 
 - Claude Code: `.claude/settings.json` →
-  `env.CLAUDE_CODE_SUBAGENT_MODEL = "claude-sonnet-5-5"`.
+  `env.CLAUDE_CODE_SUBAGENT_MODEL = "claude-sonnet-5-6"`.
 - OpenCode: `opencode.json` → `agent.<name>.model =
-  "github-copilot/claude-sonnet-5.5"` (add an entry when adding an agent).
+  "github-copilot/claude-sonnet-5.6"` (add an entry when adding an agent).
 
 ### Planning (only on request)
 
@@ -168,7 +168,7 @@ or, for small and quick changes, a description:
 ```
 
 The workflow (Prepare → Develop → QA → Fix loop → Wrap up), its exit criteria
-and the verification commands are defined in `.claude/commands/implement.md`.
+and the verification commands are defined in `.claude/skills/implement/SKILL.md`.
 For any other request that changes `src/server` or `src/client`, read that
 file and follow it.
 
