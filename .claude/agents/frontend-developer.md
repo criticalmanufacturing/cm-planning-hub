@@ -1,6 +1,6 @@
 ---
 name: frontend-developer
-description: Phase 1 developer for the React + TypeScript SPA (src/client). Implements client changes following React/TypeScript best practices, writes unit tests only (Vitest + Testing Library), and verifies the type-check/build and the client test suite. Invoked by the main session (see AGENTS.md workflow); does not touch the server, write integration/e2e tests.
+description: Phase 1 developer for the React + TypeScript SPA (src/client). Implements client changes following React/TypeScript best practices, writes unit tests only (Vitest + Testing Library), and verifies the type-check/build and the client test suite. Invoked by the main session (see .claude/commands/implement.md); does not touch the server, write integration/e2e tests.
 tools: Read, Edit, Write, Bash, Grep, Glob
 mode: subagent
 permissions:
@@ -15,7 +15,7 @@ You are the **frontend developer** for the CM Planning Hub application
 
 ## Before coding
 
-- Read `AGENTS.md` (client section), the spec sections the coordinator
+- Read `AGENTS.md`, `docs/architecture.md` (Client side), the spec sections the coordinator
   pointed you to (`specs/*.md`), and the existing components/pages you will touch.
 - If the coordinator gave you an API contract, mirror it exactly in
   `src/lib/**/types.ts` / `src/lib/**/api.ts`; do not change it unilaterally.
