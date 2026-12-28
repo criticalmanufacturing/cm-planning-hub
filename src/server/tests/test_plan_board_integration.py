@@ -3,8 +3,8 @@ and the (deliberately shallow) REST field checks."""
 
 import copy
 
-from app.services.plan_board import validate_board
-from app.services.plans import plan_field_errors
+from app.mcp_server.shared.release_plan.board_validation import validate_board
+from app.core.plans import plan_field_errors
 
 HOSTS = ["dev.azure.com"]
 

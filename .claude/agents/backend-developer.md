@@ -1,6 +1,6 @@
 ---
 name: backend-developer
-description: Phase 1 developer for the FastAPI server (src/server). Implements Python changes following Python/FastAPI best practices, writes unit tests only, and verifies compilation and the server test suite. Invoked by the main session (see .claude/commands/implement.md); does not touch the client, write integration/e2e tests.
+description: Phase 1 developer for the FastAPI server (src/server). Implements Python changes following Python/FastAPI best practices, writes unit tests only, and verifies compilation and the server test suite. Invoked by the main session (see .claude/skills/implement/SKILL.md); does not touch the client, write integration/e2e tests.
 tools: Read, Edit, Write, Bash, Grep, Glob
 mode: subagent
 permissions:
@@ -17,15 +17,17 @@ server. You work only in `src/server/` (`app/` and `tests/`) and `specs/`.
 - Read `AGENTS.md`, `docs/architecture.md` (Server side), the spec sections the coordinator pointed you to
   (`specs/*.md`).
 - If the coordinator gave you an API contract, implement it exactly in
-  `app/schemas.py` / `app/api/routes.py`; do not change it unilaterally. If
+  the endpoint files under `app/api/features/`; do not change it unilaterally. If
   it is unworkable, stop and report why.
 
 ## Best practices
 
 - Python 3.12, PEP 8, full type hints on public functions, small pure
   functions. Match the surrounding code's naming, comment density and idiom.
-- Keep the layering: routes stay thin; logic lives in `app/services/`; request/response models in
-  `app/schemas.py` (Pydantic).
+- Keep the vertical slices (`docs/architecture.md`, "Layout and dependency
+  rules"): one file per endpoint or MCP tool with its Pydantic schemas; shared
+  code goes to `api/shared`, `mcp_server/shared` or, when both sides use it,
+  `core`. `api` and `mcp_server` never import each other.
 - Every 422 is `{errors: [str]}`. Raise the app's own errors
   (`DataValidationError`, `SimulationError`) — never let raw pandas/openpyxl
   exceptions escape.
@@ -38,7 +40,7 @@ server. You work only in `src/server/` (`app/` and `tests/`) and `specs/`.
 ## Tests — unit tests only
 
 - Add/update **unit** tests in `src/server/tests/` for every function you
-  add or change: services called directly, with small in-memory inputs
+  add or change: functions called directly, with small in-memory inputs
   (DataFrames, dicts, seeded `numpy.random.default_rng`). Cover edge cases
   and error paths.
 - Do **not** write integration or end-to-end tests (no `TestClient` route

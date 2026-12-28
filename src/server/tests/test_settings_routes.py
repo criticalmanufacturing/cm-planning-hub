@@ -8,12 +8,35 @@ from types import SimpleNamespace
 import pytest
 from cryptography.fernet import Fernet
 
-from app.api import settings_routes
-from app.api.deps import ApiError
-from app.config import Settings
-from app.models import AdoCredential
-from app.services import credentials
+from app.api.features.settings.create_credential import create_credential
+from app.api.features.settings.delete_credential import delete_credential
+from app.api.features.settings.list_credentials import list_credentials
+from app.api.features.settings.update_credential import PAT_REQUIRED_ON_URL_CHANGE, update_credential
+from app.api.shared.errors import ApiError
+from app.core.config import Settings
+from app.core.models import AdoCredential
+from app.api.shared.settings import credentials as shared_credentials
+from app.core import credentials as core_credentials
 from fake_session import FakeSession
+from fastapi.responses import JSONResponse
+
+# The handlers and the credential names, gathered from the slices that now hold them.
+settings_routes = SimpleNamespace(
+    create_credential=create_credential,
+    update_credential=update_credential,
+    list_credentials=list_credentials,
+    delete_credential=delete_credential,
+    JSONResponse=JSONResponse,
+)
+credentials = SimpleNamespace(
+    encrypt_pat=shared_credentials.encrypt_pat,
+    decrypt_pat=core_credentials.decrypt_pat,
+    NAME_REQUIRED=shared_credentials.NAME_REQUIRED,
+    URL_REQUIRED=shared_credentials.URL_REQUIRED,
+    PAT_REQUIRED=shared_credentials.PAT_REQUIRED,
+    DUPLICATE_URL=shared_credentials.DUPLICATE_URL,
+    PAT_REQUIRED_ON_URL_CHANGE=PAT_REQUIRED_ON_URL_CHANGE,
+)
 
 KEY = Fernet.generate_key().decode()
 HOSTS = ("dev.azure.com", "*.visualstudio.com", "tfs.example.com")

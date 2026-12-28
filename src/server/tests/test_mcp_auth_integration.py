@@ -6,12 +6,13 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import get_settings
-from app.db import get_sessionmaker
+from app.core.config import get_settings
+from app.core.db import get_sessionmaker
 from app.main import app
-from app.mcp_server import auth, deps
+from app.mcp_server import auth
+from app.mcp_server.shared import deps
 from app.mcp_server.auth import McpAuthError
-from app.services import plans
+from app.core import plans
 from db_helpers import run_sql
 from mcp_helpers import db_provider
 
@@ -312,7 +313,7 @@ def test_discovery_flow_401_challenge_to_metadata(running, idp):
 
 
 def test_token_with_resource_url_audience_is_accepted_but_other_audience_is_not():
-    from app.config import Settings
+    from app.core.config import Settings
 
     s = Settings.from_env({"PUBLIC_BASE_URL": "http://localhost", "OIDC_CLIENT_ID": "ph", "AUTH_ENABLED": "false"})
     assert auth.audience_matches({"aud": ["http://localhost/api/mcp"]}, s)

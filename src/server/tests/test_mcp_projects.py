@@ -1,5 +1,6 @@
 """Unit tests for resolving a saved Azure DevOps project name to the
-connection and PAT (`services/credentials`, `mcp_server/projects`), with
+connection and PAT (`core/credentials`,
+`mcp_server/shared/saved_projects`, `update_release_plan`), with
 in-memory credentials (no database)."""
 
 import asyncio
@@ -8,10 +9,11 @@ import base64
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from app.config import Settings, is_valid_fernet_key
-from app.mcp_server import projects
-from app.services import credentials
-from app.services.credentials import ProjectNotSavedError, resolve_project, source_for_url
+from app.core.config import Settings, is_valid_fernet_key
+from app.mcp_server.shared import saved_projects as projects
+from app.core import credentials
+from app.mcp_server.shared.saved_projects import ProjectNotSavedError, resolve_project, source_for_url
+from app.mcp_server.tools.release_plan.update_release_plan import pat_for_stored_connection
 from mcp_credentials import KEY, saved_projects
 
 PAT = "SeCrEt-pat-ZZ9-0123456789abcdef"
@@ -33,8 +35,8 @@ def test_source_is_cloud_for_cloud_urls_and_onprem_otherwise():
 
 
 def test_not_saved_message_lists_names_or_says_none():
-    assert credentials.not_saved_message(["A", "B"], "X is not saved.") == "X is not saved. Your saved projects: 'A', 'B'."
-    message = credentials.not_saved_message([], "X is not saved.")
+    assert projects.not_saved_message(["A", "B"], "X is not saved.") == "X is not saved. Your saved projects: 'A', 'B'."
+    message = projects.not_saved_message([], "X is not saved.")
     assert message.startswith("X is not saved.") and "Settings" in message
 
 
@@ -79,7 +81,7 @@ def test_tool_helpers_need_a_signed_in_user():
         with pytest.raises(ToolError, match="signed-in user"):
             run(projects.resolve_connection("Alpha", "area", "Alpha"))
         with pytest.raises(ToolError, match="signed-in user"):
-            run(projects.pat_for_stored_connection({"projectUrl": CLOUD}, "Alpha"))
+            run(pat_for_stored_connection({"projectUrl": CLOUD}, "Alpha"))
 
 
 def test_resolve_connection_returns_the_connection_without_the_pat():
@@ -99,9 +101,9 @@ def test_resolve_connection_errors_have_no_pat():
 
 def test_pat_for_stored_connection_matches_by_url_and_errors_name_the_plan_project():
     with saved_projects(SETTINGS, SAVED):
-        assert run(projects.pat_for_stored_connection({"projectUrl": ONPREM}, "Beta")).get_secret_value() == "other-pat"
+        assert run(pat_for_stored_connection({"projectUrl": ONPREM}, "Beta")).get_secret_value() == "other-pat"
         with pytest.raises(ToolError) as error:
-            run(projects.pat_for_stored_connection({"projectUrl": "https://dev.azure.com/x/Gone"}, "Gone"))
+            run(pat_for_stored_connection({"projectUrl": "https://dev.azure.com/x/Gone"}, "Gone"))
     assert "'Gone' is not saved" in str(error.value) and "'Alpha', 'Beta'" in str(error.value)
 
 
@@ -111,10 +113,11 @@ def test_unreadable_stored_pat_is_a_tool_error_without_secrets(monkeypatch):
 
     with saved_projects(SETTINGS, SAVED):
         monkeypatch.setattr(credentials, "decrypt_pat", broken)
+        monkeypatch.setattr(projects, "decrypt_pat", broken)
         with pytest.raises(ToolError, match="cannot be read"):
             run(projects.resolve_connection("Alpha", "area", "x"))
         with pytest.raises(ToolError, match="cannot be read"):
-            run(projects.pat_for_stored_connection({"projectUrl": CLOUD}, "Alpha"))
+            run(pat_for_stored_connection({"projectUrl": CLOUD}, "Alpha"))
 
 
 def test_key_constant_is_a_valid_fernet_key():

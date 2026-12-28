@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from app.schemas import PlanCreateRequest, PlanUpdateRequest
-from app.services.plans import (
+from app.api.features.release_plan.schemas import PlanCreateRequest, PlanUpdateRequest
+from app.core.plans import (
     NAME_REQUIRED,
     NAME_TOO_LONG,
     PLAN_STATE_MAX_BYTES,
@@ -90,15 +90,15 @@ def test_update_model_ignores_extra_keys():
     assert not hasattr(model, "project_type")
 
 
-from app.services.plans import (  # noqa: E402
+from app.core.plans import (  # noqa: E402
     MAX_PLAN_ID,
     NAME_INVALID_CHARS,
     PROJECT_NAME_INVALID_CHARS,
     STATE_INVALID_CHARS,
-    delete_plan,
     get_plan,
     update_plan,
 )
+from app.api.features.release_plan.delete_plan import _delete_plan as delete_plan  # noqa: E402
 
 
 def test_nul_in_names_is_rejected():

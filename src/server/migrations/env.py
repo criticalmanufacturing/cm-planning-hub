@@ -8,8 +8,8 @@ from alembic import context
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.config import get_settings
-from app.models import Base
+from app.core.config import get_settings
+from app.core.models import Base
 
 config = context.config
 target_metadata = Base.metadata

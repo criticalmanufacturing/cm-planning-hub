@@ -12,11 +12,11 @@ from authlib.jose.errors import InvalidClaimError
 from fastapi.responses import RedirectResponse
 from fastapi.testclient import TestClient
 
-from app.api.auth_routes import get_oidc_client
-from app.config import Settings, get_settings
-from app.db import get_session
+from app.api.shared.auth.oidc import get_oidc_client
+from app.core.config import Settings, get_settings
+from app.core.db import get_session
 from app.main import create_app
-from app.models import User
+from app.core.models import User
 
 CSRF = {"X-Requested-With": "planning-hub"}
 CLAIMS = {"sub": "g-1", "email": "ana@example.com", "name": "Ana", "picture": "https://x/p.png"}

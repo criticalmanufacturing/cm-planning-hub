@@ -1,0 +1,1831 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Planning Hub API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "get": {
+        "summary": "Login",
+        "description": "Start the login: redirect to the OIDC provider. Any previous session is dropped\nfirst, so only the new `state`/`nonce`/PKCE verifier live in it.",
+        "operationId": "login_api_auth_login_get",
+        "responses": {
+          "302": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/auth/callback": {
+      "get": {
+        "summary": "Callback",
+        "description": "Finish the login: exchange the code (authlib checks `state`, PKCE, the\nID token signature, `iss`, `aud`, `exp` and `nonce`), require an\nemail in an allowed domain, upsert the user and store only its id in a\nfresh session. Every failure redirects to `/login?error=<code>`.",
+        "operationId": "callback_api_auth_callback_get",
+        "responses": {
+          "302": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "summary": "Me",
+        "operationId": "me_api_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "summary": "Logout",
+        "operationId": "logout_api_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/validate": {
+      "post": {
+        "summary": "Validate",
+        "description": "Multipart form: the Data Input fields (`target_type`, `target_value`,\n`num_simulations`, `skip_validation`, `exclude_latest_sprints`,\n`sprint_start_date`, `sprint_length`, `team_capacity_factor`) plus the\ndata source: the `sprint_history_file` upload, or `sprint_history_items`\n(the `/api/ado/sprint-history` `workItems` as a JSON string), which, when\nnon-blank, replaces the file. Returns the sprint summary and the params\nto send back to /api/simulate.\n\nErrors in the Azure DevOps items are reported together with the\nparameter errors; an unreadable Excel file is only reported once the\nparameters are valid.\n\nThe form is read manually rather than through FastAPI `Form()` params so\nmissing/blank fields and an empty file input produce the same error\nmessages as the original form handling instead of FastAPI's own 422.",
+        "operationId": "validate_api_validate_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/simulate": {
+      "post": {
+        "summary": "Simulate",
+        "operationId": "simulate_api_simulate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ado/connect": {
+      "post": {
+        "summary": "Connect",
+        "description": "JSON `{source, projectUrl, pat?}`: validates the URL and the PAT and\nreturns the project with its Area and Iteration trees.\n\n`pat` is optional: when absent or blank the signed-in user's saved PAT for\nthe project's canonical URL is used (see `resolve_pat`); a PAT in the\nrequest always wins. With neither, the answer is a 422.\n\nThe body is read manually rather than as a Pydantic body param so\nmissing/blank fields produce the API contract's messages (all failing\nfields together) instead of FastAPI's own 422. A URL whose host is not\non the allowlist is rejected before any request to Azure DevOps, as is\ninput that can never be valid: a URL that is not UTF-8 encodable gets the\nshape message for the source, a PAT that is not UTF-8 encodable or has\ncontrol characters gets the PAT-rejected message (see `AdoClient`). Any\nUnicodeError / RecursionError that still escapes the services is a 422\n\"unexpected response\", never a 500.",
+        "operationId": "connect_api_ado_connect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "onprem",
+                      "cloud"
+                    ],
+                    "title": "Source"
+                  },
+                  "projectUrl": {
+                    "type": "string",
+                    "title": "Projecturl"
+                  },
+                  "pat": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "password",
+                        "writeOnly": true
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Pat"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "source",
+                  "projectUrl"
+                ],
+                "title": "AdoConnectRequest",
+                "description": "The common `/api/ado/*` request part. The PAT is a SecretStr so it is\nmasked in reprs and never echoed back. It is optional for the REST routes:\nwhen absent the session user's stored PAT is used (`ado_client` takes the\nresolved PAT); the MCP tools never take a PAT and always use the saved one."
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoConnectResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ado/backlog": {
+      "post": {
+        "summary": "Backlog",
+        "description": "JSON `{source, projectUrl, pat?, scopeType, scopePath}`: the Epics and\nFeatures under the chosen Area or Iteration path, plus the iterations.\n\nValidated like `connect` (same messages, all failing fields together),\nplus \"Choose an Area path or an Iteration path.\" for a missing/invalid\n`scopeType` or a blank `scopePath`.",
+        "operationId": "backlog_api_ado_backlog_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "onprem",
+                      "cloud"
+                    ],
+                    "title": "Source"
+                  },
+                  "projectUrl": {
+                    "type": "string",
+                    "title": "Projecturl"
+                  },
+                  "pat": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "password",
+                        "writeOnly": true
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Pat"
+                  },
+                  "scopeType": {
+                    "type": "string",
+                    "enum": [
+                      "area",
+                      "iteration"
+                    ],
+                    "title": "Scopetype"
+                  },
+                  "scopePath": {
+                    "type": "string",
+                    "title": "Scopepath"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "source",
+                  "projectUrl",
+                  "scopeType",
+                  "scopePath"
+                ],
+                "title": "AdoBacklogRequest",
+                "description": "The common part plus the chosen Area or Iteration path, in the\nnormalized node path form (e.g. `Proj\\Team A`)."
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoBacklogResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ado/sprint-history": {
+      "post": {
+        "summary": "Sprint History",
+        "description": "JSON `{source, projectUrl, pat?, iterationPath}`: the resolved User\nStories and Bugs under the chosen Iteration path, the Monte Carlo sprint\nhistory (its `workItems` are posted to /api/validate as\n`sprint_history_items`).\n\nValidated like `connect` (same messages, all failing fields together),\nplus \"Choose an Iteration path.\" for a missing or blank `iterationPath`.",
+        "operationId": "sprint_history_api_ado_sprint_history_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "onprem",
+                      "cloud"
+                    ],
+                    "title": "Source"
+                  },
+                  "projectUrl": {
+                    "type": "string",
+                    "title": "Projecturl"
+                  },
+                  "pat": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "password",
+                        "writeOnly": true
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Pat"
+                  },
+                  "iterationPath": {
+                    "type": "string",
+                    "title": "Iterationpath"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "source",
+                  "projectUrl",
+                  "iterationPath"
+                ],
+                "title": "AdoSprintHistoryRequest",
+                "description": "The common part plus the chosen Iteration path, in the normalized node\npath form (e.g. `Proj\\Phase 1`)."
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoSprintHistoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plan": {
+      "get": {
+        "summary": "List Plans",
+        "description": "One page of the user's visible plans (own and unowned), most recently updated first.",
+        "operationId": "list_plans_api_plan_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Plan",
+        "description": "JSON `{name, projectType, projectName, state}`; the plan is owned by the\nsigned-in user. The body is read manually so the name/state 422s carry the\ncontract's exact messages.",
+        "operationId": "create_plan_api_plan_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "name": {
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "state": {
+                    "additionalProperties": true,
+                    "title": "State",
+                    "type": "object"
+                  },
+                  "projectType": {
+                    "enum": [
+                      "onprem",
+                      "cloud"
+                    ],
+                    "title": "Projecttype",
+                    "type": "string"
+                  },
+                  "projectName": {
+                    "title": "Projectname",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "state",
+                  "projectType",
+                  "projectName"
+                ],
+                "title": "PlanCreateRequest",
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plan/{plan_id}": {
+      "get": {
+        "summary": "Get Plan",
+        "operationId": "get_plan_api_plan__plan_id__get",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update Plan",
+        "description": "JSON `{name, state}`; extra keys are ignored. Last write wins. 404 for a\nplan owned by someone else.",
+        "operationId": "update_plan_api_plan__plan_id__put",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "`PUT /api/plan/{id}` body. Extra keys (e.g. `projectType`) are ignored.\nThe routes read the body manually and run `plan_field_errors` first so the\n422 messages are the contract's own.",
+                "properties": {
+                  "name": {
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "state": {
+                    "additionalProperties": true,
+                    "title": "State",
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "name",
+                  "state"
+                ],
+                "title": "PlanUpdateRequest",
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Plan",
+        "operationId": "delete_plan_api_plan__plan_id__delete",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/settings/ado-credentials": {
+      "get": {
+        "summary": "List Credentials",
+        "description": "The user's saved credentials; `hasPat` is always true, the PAT is never\nreturned (only `patLast4`, null for short or unreadable PATs).",
+        "operationId": "list_credentials_api_settings_ado_credentials_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoCredentialListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Credential",
+        "description": "JSON `{projectName, projectUrl, pat}`. 422 for empty fields, an invalid\nURL or host, or a project URL (compared canonically) already saved.",
+        "operationId": "create_credential_api_settings_ado_credentials_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "projectName": {
+                    "type": "string",
+                    "title": "Projectname"
+                  },
+                  "projectUrl": {
+                    "type": "string",
+                    "title": "Projecturl"
+                  },
+                  "pat": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "password",
+                        "writeOnly": true
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Pat"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "projectName",
+                  "projectUrl"
+                ],
+                "title": "AdoCredentialRequest",
+                "description": "Body of `POST`/`PUT /api/settings/ado-credentials`. `pat` is required on\ncreate, and on update when the canonical project URL changes; omitted or\nblank it keeps the stored one."
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoCredentialResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/ado-credentials/{credential_id}": {
+      "put": {
+        "summary": "Update Credential",
+        "description": "JSON `{projectName, projectUrl, pat?}`. An omitted or blank `pat` keeps\nthe stored one, except when the canonical project URL changes: then it is\nrequired, so a PAT is never silently moved to another project.",
+        "operationId": "update_credential_api_settings_ado_credentials__credential_id__put",
+        "parameters": [
+          {
+            "name": "credential_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Credential Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoCredentialResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Body of `POST`/`PUT /api/settings/ado-credentials`. `pat` is required on\ncreate, and on update when the canonical project URL changes; omitted or\nblank it keeps the stored one.",
+                "properties": {
+                  "projectName": {
+                    "title": "Projectname",
+                    "type": "string"
+                  },
+                  "projectUrl": {
+                    "title": "Projecturl",
+                    "type": "string"
+                  },
+                  "pat": {
+                    "anyOf": [
+                      {
+                        "format": "password",
+                        "type": "string",
+                        "writeOnly": true
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Pat"
+                  }
+                },
+                "required": [
+                  "projectName",
+                  "projectUrl"
+                ],
+                "title": "AdoCredentialRequest",
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Credential",
+        "operationId": "delete_credential_api_settings_ado_credentials__credential_id__delete",
+        "parameters": [
+          {
+            "name": "credential_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Credential Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AdoBacklogResponse": {
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/AdoProjectInfo"
+          },
+          "projectUrl": {
+            "type": "string",
+            "title": "Projecturl"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "fetchedAt": {
+            "type": "string",
+            "title": "Fetchedat"
+          },
+          "workItems": {
+            "items": {
+              "$ref": "#/components/schemas/AdoWorkItem"
+            },
+            "type": "array",
+            "title": "Workitems"
+          },
+          "iterations": {
+            "items": {
+              "$ref": "#/components/schemas/AdoIteration"
+            },
+            "type": "array",
+            "title": "Iterations"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "projectUrl",
+          "scope",
+          "fetchedAt",
+          "workItems",
+          "iterations",
+          "warnings"
+        ],
+        "title": "AdoBacklogResponse"
+      },
+      "AdoConnectResponse": {
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/AdoProjectInfo"
+          },
+          "projectUrl": {
+            "type": "string",
+            "title": "Projecturl"
+          },
+          "areas": {
+            "$ref": "#/components/schemas/AdoTreeNode"
+          },
+          "iterations": {
+            "$ref": "#/components/schemas/AdoTreeNode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "projectUrl",
+          "areas",
+          "iterations"
+        ],
+        "title": "AdoConnectResponse"
+      },
+      "AdoCredentialListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdoCredentialResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AdoCredentialListResponse"
+      },
+      "AdoCredentialResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "projectName": {
+            "type": "string",
+            "title": "Projectname"
+          },
+          "projectUrl": {
+            "type": "string",
+            "title": "Projecturl"
+          },
+          "hasPat": {
+            "type": "boolean",
+            "title": "Haspat",
+            "default": true
+          },
+          "patLast4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patlast4"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "projectName",
+          "projectUrl"
+        ],
+        "title": "AdoCredentialResponse",
+        "description": "A stored credential as the API shows it: never the PAT, only `hasPat`\nand, for PATs of 8+ characters, its last 4 characters (`patLast4`)."
+      },
+      "AdoIteration": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "finishDate": {
+            "type": "string",
+            "title": "Finishdate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "finishDate"
+        ],
+        "title": "AdoIteration"
+      },
+      "AdoProjectInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AdoProjectInfo"
+      },
+      "AdoSprintHistoryItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "iterationPath": {
+            "type": "string",
+            "title": "Iterationpath"
+          },
+          "resolvedDate": {
+            "type": "string",
+            "title": "Resolveddate"
+          },
+          "storyPoints": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Storypoints"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "title",
+          "state",
+          "iterationPath",
+          "resolvedDate",
+          "storyPoints"
+        ],
+        "title": "AdoSprintHistoryItem",
+        "description": "A resolved User Story or Bug, normalized as described in the API\ncontract. `resolvedDate` is UTC `YYYY-MM-DDTHH:MM:SSZ`; `storyPoints` is\nkept as ADO returns it (int or float), 0 when missing."
+      },
+      "AdoSprintHistoryResponse": {
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/AdoProjectInfo"
+          },
+          "projectUrl": {
+            "type": "string",
+            "title": "Projecturl"
+          },
+          "iterationPath": {
+            "type": "string",
+            "title": "Iterationpath"
+          },
+          "fetchedAt": {
+            "type": "string",
+            "title": "Fetchedat"
+          },
+          "workItems": {
+            "items": {
+              "$ref": "#/components/schemas/AdoSprintHistoryItem"
+            },
+            "type": "array",
+            "title": "Workitems"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project",
+          "projectUrl",
+          "iterationPath",
+          "fetchedAt",
+          "workItems",
+          "warnings"
+        ],
+        "title": "AdoSprintHistoryResponse"
+      },
+      "AdoTreeNode": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "finishDate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishdate"
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/AdoTreeNode"
+            },
+            "type": "array",
+            "title": "Children",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "AdoTreeNode",
+        "description": "An Area or Iteration classification node with its normalized path.\n`finishDate` (`YYYY-MM-DD` or \"\") is only set on Iteration nodes."
+      },
+      "AdoWorkItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "iterationPath": {
+            "type": "string",
+            "title": "Iterationpath"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "title",
+          "state",
+          "description",
+          "size",
+          "iterationPath",
+          "parentId"
+        ],
+        "title": "AdoWorkItem",
+        "description": "An Epic or Feature, normalized as described in the API contract."
+      },
+      "ErrorResponse": {
+        "properties": {
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "errors"
+        ],
+        "title": "ErrorResponse"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HealthResponse"
+      },
+      "Histogram": {
+        "properties": {
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels"
+          },
+          "counts": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "labels",
+          "counts"
+        ],
+        "title": "Histogram"
+      },
+      "PlanDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "projectType": {
+            "type": "string",
+            "enum": [
+              "onprem",
+              "cloud"
+            ],
+            "title": "Projecttype"
+          },
+          "projectName": {
+            "type": "string",
+            "title": "Projectname"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "projectType",
+          "projectName",
+          "createdAt",
+          "updatedAt",
+          "state"
+        ],
+        "title": "PlanDetail"
+      },
+      "PlanListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "PlanListResponse"
+      },
+      "PlanSummary": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "projectType": {
+            "type": "string",
+            "enum": [
+              "onprem",
+              "cloud"
+            ],
+            "title": "Projecttype"
+          },
+          "projectName": {
+            "type": "string",
+            "title": "Projectname"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "projectType",
+          "projectName",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "PlanSummary",
+        "description": "A stored Release Plan without its board (list item)."
+      },
+      "ResultRow": {
+        "properties": {
+          "confidence": {
+            "type": "integer",
+            "title": "Confidence"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "sprints": {
+            "type": "integer",
+            "title": "Sprints"
+          },
+          "exceeds_window": {
+            "type": "boolean",
+            "title": "Exceeds Window"
+          },
+          "completion_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "confidence",
+          "label",
+          "sprints",
+          "exceeds_window",
+          "completion_date"
+        ],
+        "title": "ResultRow"
+      },
+      "SimulateRequest": {
+        "properties": {
+          "summary": {
+            "items": {
+              "$ref": "#/components/schemas/SprintSummaryRecord"
+            },
+            "type": "array",
+            "title": "Summary"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SimulationParams"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "params"
+        ],
+        "title": "SimulateRequest"
+      },
+      "SimulateResponse": {
+        "properties": {
+          "target_type": {
+            "type": "string",
+            "title": "Target Type"
+          },
+          "target_value": {
+            "type": "integer",
+            "title": "Target Value"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ResultRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "histogram": {
+            "$ref": "#/components/schemas/Histogram"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_type",
+          "target_value",
+          "rows",
+          "histogram"
+        ],
+        "title": "SimulateResponse"
+      },
+      "SimulationParams": {
+        "properties": {
+          "target_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Type"
+          },
+          "target_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Value"
+          },
+          "num_simulations": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Num Simulations"
+          },
+          "skip_validation": {
+            "type": "boolean",
+            "title": "Skip Validation",
+            "default": false
+          },
+          "exclude_latest_sprints": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Latest Sprints"
+          },
+          "sprint_start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sprint Start Date"
+          },
+          "sprint_length": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sprint Length"
+          },
+          "team_capacity_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Capacity Factor"
+          }
+        },
+        "type": "object",
+        "title": "SimulationParams",
+        "description": "The original Data Input form fields, kept as raw strings (exactly as\nsubmitted) so /api/simulate parses them the same way the form did."
+      },
+      "SprintSummaryRecord": {
+        "properties": {
+          "Sprint": {
+            "type": "string",
+            "title": "Sprint"
+          },
+          "Items Resolved": {
+            "type": "integer",
+            "title": "Items Resolved"
+          },
+          "Story Points": {
+            "type": "integer",
+            "title": "Story Points"
+          },
+          "Last Resolved Date": {
+            "type": "string",
+            "title": "Last Resolved Date"
+          },
+          "Recency Rank": {
+            "type": "integer",
+            "title": "Recency Rank"
+          },
+          "In Sampling Pool": {
+            "type": "boolean",
+            "title": "In Sampling Pool"
+          }
+        },
+        "type": "object",
+        "required": [
+          "Sprint",
+          "Items Resolved",
+          "Story Points",
+          "Last Resolved Date",
+          "Recency Rank",
+          "In Sampling Pool"
+        ],
+        "title": "SprintSummaryRecord",
+        "description": "One row of the sprint summary. Serialized with the same column names\nthe summary DataFrame uses (e.g. \"In Sampling Pool\")."
+      },
+      "UserResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "pictureUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pictureurl"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "title": "UserResponse",
+        "description": "The signed-in user (`GET /api/auth/me`)."
+      },
+      "ValidateResponse": {
+        "properties": {
+          "summary": {
+            "items": {
+              "$ref": "#/components/schemas/SprintSummaryRecord"
+            },
+            "type": "array",
+            "title": "Summary"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SimulationParams"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "params"
+        ],
+        "title": "ValidateResponse"
+      }
+    }
+  }
+}

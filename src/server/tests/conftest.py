@@ -14,13 +14,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.api.deps import require_csrf, require_user
-import app.db as app_db
-from app.db import get_session
+from app.api.shared.auth.dependencies import require_csrf, require_user
+import app.core.db as app_db
+from app.core.db import get_session
 from app.main import app
 from db_helpers import alembic_config, run_sql
 from fake_session import FakeSession
-from app.services.data_processing import (
+from app.api.features.monte_carlo.validate import (
     build_sprint_summary,
     parse_sprint_history,
     summary_to_records,
@@ -31,7 +31,7 @@ FIXTURE_PATH = Path(__file__).resolve().parents[3] / "notebook" / "Sprint_Histor
 
 @pytest.fixture(autouse=True)
 def _reset_cached_engine():
-    """Drop the process-wide engine/sessionmaker of `app.db` after each test, so
+    """Drop the process-wide engine/sessionmaker of `app.core.db` after each test, so
     one built by a test that bypassed the session override (no DB credentials)
     cannot leak into the later database tests."""
     yield

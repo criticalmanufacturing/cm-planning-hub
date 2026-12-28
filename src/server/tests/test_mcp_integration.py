@@ -18,9 +18,9 @@ from datetime import datetime, timezone
 import pytest
 
 from ado_fakes import FakeAdo, synthetic_backlog
-from app.mcp_server import deps
-from app.services import ado_backlog
-from app.services.plan_board import validate_board
+from app.mcp_server.shared import deps
+from app.core.ado import backlog as ado_backlog
+from app.mcp_server.shared.release_plan.board_validation import validate_board
 
 # fixtures / helpers shared with the MCP tools integration suite
 from mcp_credentials import saved_projects_over_http  # noqa: F401

@@ -1,19 +1,14 @@
-"""Unit tests for app/services/auth.py: claim checks and the user upsert."""
+"""Unit tests for app/core/auth.py: claim checks and the user upsert."""
 import asyncio
 from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.config import Settings
-from app.models import User
-from app.services.auth import (
-    AuthError,
-    OidcProfile,
-    callback_url,
-    profile_from_claims,
-    upsert_user,
-)
+from app.core.config import Settings
+from app.core.models import User
+from app.api.features.auth.login import callback_url
+from app.core.auth import AuthError, OidcProfile, profile_from_claims, upsert_user
 
 CLAIMS = {
     "sub": "1234",
@@ -111,7 +106,7 @@ def test_upsert_user_inserts_or_updates_by_sub_and_commits():
 
 
 def test_oauth_client_is_public_without_a_secret_and_confidential_with_one():
-    from app.services.auth import build_oidc_client
+    from app.api.shared.auth.oidc import build_oidc_client
 
     base = dict(ado_allowed_hosts=("dev.azure.com",), ado_timeout_seconds=5.0, oidc_client_id="env-auth")
     public = build_oidc_client(Settings(**base))

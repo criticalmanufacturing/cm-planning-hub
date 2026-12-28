@@ -21,9 +21,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.config import Settings, get_settings
-from app.mcp_server import deps
-from app.services.auth import ERROR_DOMAIN_NOT_ALLOWED, AuthError, profile_from_claims, upsert_user
+from app.core.auth import ERROR_DOMAIN_NOT_ALLOWED, AuthError, profile_from_claims, upsert_user
+from app.core.config import Settings, get_settings
+from app.mcp_server.shared import deps
 
 # Asymmetric algorithms only: `none` and HS* are never accepted, so a token
 # cannot be "signed" with a public key used as an HMAC secret.

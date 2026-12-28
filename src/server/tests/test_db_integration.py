@@ -15,10 +15,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.config import get_settings
-from app.db import get_session
+from app.core.config import get_settings
+from app.core.db import get_session
 from app.main import app
-from app.models import Base, ReleasePlanRow
+from app.core.models import Base, ReleasePlanRow
 from db_helpers import alembic_config, run_sql
 from test_db_migrations import query
 
@@ -53,7 +53,7 @@ def test_lifespan_migrates_empty_schema_to_head_and_is_idempotent(db_env, caplog
     command.downgrade(alembic_config(url), "base")
     assert "release_plans" not in _tables(url)
 
-    with caplog.at_level(logging.INFO, logger="app.db"):
+    with caplog.at_level(logging.INFO, logger="app.core.db"):
         with TestClient(app) as client:
             assert client.get("/api/health").status_code == 200
     assert "release_plans" in _tables(url)
@@ -73,7 +73,7 @@ def test_lifespan_migrates_empty_schema_to_head_and_is_idempotent(db_env, caplog
 def test_lifespan_with_wrong_password_fails_without_leaking_it(db_env, monkeypatch, caplog):
     monkeypatch.setenv("DB_PASSWORD", "definitely-wrong-pw-xyz")
     monkeypatch.setenv("DB_STARTUP_TIMEOUT_SECONDS", "0.3")
-    monkeypatch.setattr("app.db.RETRY_DELAY_SECONDS", 0.05)
+    monkeypatch.setattr("app.core.db.RETRY_DELAY_SECONDS", 0.05)
     get_settings.cache_clear()
     with caplog.at_level(logging.DEBUG):
         with pytest.raises(Exception) as excinfo:
@@ -84,7 +84,7 @@ def test_lifespan_with_wrong_password_fails_without_leaking_it(db_env, monkeypat
 
 
 def test_lifespan_disposes_engine_on_shutdown(db_env):
-    import app.db as db
+    import app.core.db as db
 
     with TestClient(app):
         assert db._engine is not None

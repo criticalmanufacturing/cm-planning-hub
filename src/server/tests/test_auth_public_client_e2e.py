@@ -11,10 +11,10 @@ from fastapi.testclient import TestClient
 from joserfc import jwt
 from joserfc.jwk import RSAKey
 
-import app.services.auth as auth_service
-from app.api.auth_routes import get_oidc_client
-from app.config import get_settings
-from app.db import get_session
+import app.api.shared.auth.oidc as auth_service
+from app.api.shared.auth.oidc import get_oidc_client
+from app.core.config import get_settings
+from app.core.db import get_session
 from app.main import create_app
 
 from test_auth_routes import FakeDb, make_settings

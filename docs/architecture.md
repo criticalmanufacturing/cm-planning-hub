@@ -56,43 +56,70 @@ Main decisions:
 Python 3.12, FastAPI, SQLAlchemy (async) with asyncpg, Alembic,
 pandas/NumPy, httpx, Authlib and the MCP Python SDK.
 
-Routes and MCP tools stay thin: all business logic lives in `app/services/`,
-which both call directly.
+The code is organised in vertical slices: each REST endpoint and each MCP tool
+has its own file, holding its handler, its schemas and the code only it uses.
 
-### Code map
+### Layout and dependency rules
 
 Paths are relative to `src/server`.
+
+```text
+app/
+├── main.py       composition root: the only importer of both api and mcp_server
+├── core/         config, database, models and the logic used by REST and MCP
+├── api/
+│   ├── features/<module>/<endpoint>.py
+│   └── shared/   code used by several REST endpoints
+└── mcp_server/
+    ├── server.py, auth.py   plumbing
+    ├── tools/<module>/<tool>.py
+    └── shared/   code used by several MCP tools
+```
+
+Where code goes:
+
+- Used by one endpoint or tool: in its file.
+- Used by several REST endpoints only: `api/shared/`. By several MCP tools
+  only: `mcp_server/shared/`. By REST and MCP: `core/`.
+- A schema used by several slices of one module: that module's `schemas.py`.
+  Schemas are never shared across modules or between REST and MCP; the one
+  exception is the `{errors: [str]}` model in `api/shared/errors.py`.
+
+`tests/test_architecture.py` enforces the imports: `api` and `mcp_server` never
+import each other, `core` imports neither, `shared` never imports `features` or
+`tools`, and a module or slice never imports another one's endpoint or tool
+files. Each module has a `router.py` (REST) that calls `register(router)` in its
+endpoint files; `mcp_server/server.py` calls `register(server)` in each tool
+file.
+
+`tests/test_contract_snapshot.py` compares the OpenAPI document and the MCP tool
+list with `tests/fixtures/`. After an intended contract change, update the
+fixtures.
+
+### Code map
 
 | Path | Purpose |
 | --- | --- |
 | `app/main.py` | App factory and lifespan (settings check, migrations, MCP session manager), routers, error handlers. |
-| `app/config.py` | `Settings`, read once from the environment. |
-| `app/db.py`, `app/models.py`, `migrations/` | Async engine and sessions, ORM models, Alembic migrations. |
-| `app/schemas.py` | Pydantic request/response models: the API contract. |
-| `app/api/deps.py` | `require_user`, `require_csrf` and `ApiError`. |
-| `app/api/routes.py` | Health and Monte Carlo routes. |
-| `app/api/plan_routes.py` | Release Plan storage routes. |
-| `app/api/ado_routes.py` | Azure DevOps proxy routes. |
-| `app/api/auth_routes.py` | OIDC login, callback, current user and logout. |
-| `app/api/settings_routes.py` | The user's saved Azure DevOps projects. |
+| `app/core/config.py` | `Settings`, read once from the environment. |
+| `app/core/db.py`, `app/core/models.py`, `migrations/` | Async engine and sessions, ORM models, Alembic migrations. |
+| `app/core/ado/` | Project URL rules and host allowlist, Azure DevOps REST client, backlog read. |
+| `app/core/plans.py` | Release Plan storage, field checks and visibility rules. |
+| `app/core/auth.py`, `app/core/credentials.py` | Claim checks and user upsert; reading saved PATs. |
+| `app/api/shared/` | `require_user`, `require_csrf`, `ApiError`, the error model, body reading, the database-503 route class and per-module helpers. |
+| `app/api/features/health/` | `GET /api/health`. |
+| `app/api/features/monte_carlo/` | Validation (form checks, history parsing) and simulation (NumPy, percentiles, dates, histogram). |
+| `app/api/features/ado/` | Azure DevOps proxy: connect, backlog, sprint history. |
+| `app/api/features/release_plan/` | Release Plan storage routes. |
+| `app/api/features/auth/` | OIDC login, callback, current user and logout. |
+| `app/api/features/settings/` | The user's saved Azure DevOps projects (encrypted PATs). |
 | `app/mcp_server/` | The MCP server (see [MCP tool details](#mcp-tool-details)). |
-| `app/services/` | Business logic (below). |
-| `tests/` | pytest suite: unit, route, integration and end-to-end tests. |
-
-| Services | Purpose |
-| --- | --- |
-| `validation`, `data_processing` | Monte Carlo form checks; Excel and Azure DevOps history parsing; sprint summary. |
-| `simulation`, `forecast` | Vectorized NumPy simulation; percentiles, completion dates and histogram. |
-| `ado_url`, `ado_http`, `ado_client` | Project URL rules and host allowlist; HTTP client and PAT resolution; Azure DevOps REST client. |
-| `ado_backlog`, `ado_sprint_history` | Backlog (Epics, Features, iterations) and sprint-history reads. |
-| `plans` | Release Plan storage and visibility rules. |
-| `plan_from_backlog`, `plan_board` | MCP only: build a board from the agent's decisions, then validate it strictly. |
-| `auth`, `credentials` | OIDC client and user upsert; encrypted per-user PATs. |
+| `tests/` | pytest suite: unit, route, integration, end-to-end, contract and architecture tests. |
 
 ### Data model
 
 One PostgreSQL database, always named `planninghub`. The models are in
-`app/models.py`; all timestamps are `timestamptz`.
+`app/core/models.py`; all timestamps are `timestamptz`.
 
 ```text
 users 1 ──── * ado_credentials   (deleted with the user)
@@ -223,19 +250,21 @@ Decisions:
   rebinding protection) and request bodies are capped at 6 MiB. Board links
   use `PUBLIC_BASE_URL`.
 
-| File in `app/mcp_server/` | Purpose |
+| Path in `app/mcp_server/` | Purpose |
 | --- | --- |
-| `server.py` | Server instance, ASGI app, host and body limits. |
+| `server.py` | Server instance, tool registration, ASGI app, host and body limits. |
 | `auth.py` | Bearer-token validation and the OAuth metadata route. |
-| `plan_tools.py`, `ado_tools.py` | The tools. |
-| `arguments.py` | Argument checks and the published input schemas. Arguments are declared as `Any` so the SDK never echoes their values in an error. |
-| `projects.py` | Saved project name to connection and PAT. |
-| `errors.py` | Maps failures to readable tool errors. |
-| `deps.py` | Current user, database session and HTTP client; the seam that tests replace. |
+| `tools/ado/`, `tools/release_plan/` | One file per tool: function, arguments, description and result shape. |
+| `shared/arguments.py` | Argument checks and the published input schemas. Arguments are declared as `Any` so the SDK never echoes their values in an error. |
+| `shared/saved_projects.py` | Saved project name to connection and PAT. |
+| `shared/errors.py` | Maps failures to readable tool errors. |
+| `shared/deps.py` | Current user, database session and HTTP client; the seam that tests replace. |
+| `shared/ado/` | The connection model the tools build Azure DevOps calls from. |
+| `shared/release_plan/` | Building a board from the agent's decisions (`decisions`, `hydration`), strict validation (`board_validation`), plan name checks (`names`) and result shapes (`results`). |
 
-`plan_from_backlog` mirrors the client's `lib/releasePlan/fromBacklog.ts`, and
-`plan_board` produces what the client's `normalizePlan` would. Change both
-sides together.
+`shared/release_plan/decisions.py` mirrors the client's
+`lib/releasePlan/fromBacklog.ts`, and `board_validation.py` produces what the
+client's `normalizePlan` would. Change both sides together.
 
 ### Authentication
 

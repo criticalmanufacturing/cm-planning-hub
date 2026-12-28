@@ -8,9 +8,11 @@ import pytest
 from cryptography.fernet import Fernet
 from mcp.server.mcpserver.exceptions import ToolError
 
-from app.config import get_settings
-from app.mcp_server import deps, projects
-from app.services import credentials
+from app.core.config import get_settings
+from app.mcp_server.shared import deps
+from app.mcp_server.shared import saved_projects as projects
+from app.api.features.settings.create_credential import _create_credential
+from app.mcp_server.tools.release_plan import update_release_plan
 from db_helpers import run_sql
 from mcp_helpers import db_provider
 
@@ -25,12 +27,13 @@ PAT_BEN = "ben-secret-PAT-5678"
 def two_users(clean_db, monkeypatch):
     keyed = dataclasses.replace(get_settings(), pat_encryption_key=Fernet.generate_key().decode())
     monkeypatch.setattr(projects, "get_settings", lambda: keyed)
+    monkeypatch.setattr(update_release_plan, "get_settings", lambda: keyed)
     run_sql(clean_db, "INSERT INTO users (sub, email, name) VALUES ('ben', 'ben@example.com', 'Ben')")
 
     async def seed():
         async with db_provider(clean_db)() as session:
-            await credentials.create_credential(session, keyed, 1, "Fabrikam", CLOUD, PAT_ANA)
-            await credentials.create_credential(session, keyed, 2, "Benland", CLOUD + "Ben", PAT_BEN)
+            await _create_credential(session, keyed, 1, "Fabrikam", CLOUD, PAT_ANA)
+            await _create_credential(session, keyed, 2, "Benland", CLOUD + "Ben", PAT_BEN)
 
     asyncio.run(seed())
     with deps.override_providers(session=db_provider(clean_db)):
@@ -63,7 +66,7 @@ def test_another_users_project_is_not_found_and_not_listed(two_users):
 def test_pat_for_stored_connection_is_owner_scoped(two_users):
     async def go(user):
         with deps.bind_user(user):
-            return await projects.pat_for_stored_connection({"projectUrl": CLOUD}, "Fabrikam")
+            return await update_release_plan.pat_for_stored_connection({"projectUrl": CLOUD}, "Fabrikam")
 
     assert asyncio.run(go(1)).get_secret_value() == PAT_ANA
     with pytest.raises(ToolError) as exc:

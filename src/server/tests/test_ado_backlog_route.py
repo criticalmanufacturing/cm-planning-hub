@@ -19,11 +19,11 @@ from ado_fakes import (
     synthetic_backlog,
     work_item,
 )
-from app.api.ado_routes import get_ado_http_client
-from app.config import Settings, get_settings
+from app.api.shared.ado.connection import get_ado_http_client
+from app.core.config import Settings, get_settings
 from app.main import app
-from app.services import ado_backlog
-from app.services.ado_backlog import (
+from app.core.ado import backlog as ado_backlog
+from app.core.ado.backlog import (
     CAP_REACHED,
     SCOPE_REQUIRED,
     SIZE_FIELD_MISSING,
@@ -34,8 +34,8 @@ from app.services.ado_backlog import (
     scope_field_errors,
     wiql_query,
 )
-from app.services.ado_client import PAT_REJECTED, UNEXPECTED_RESPONSE, AdoClient, AdoError
-from app.services.ado_url import parse_project_url
+from app.core.ado.client import PAT_REJECTED, UNEXPECTED_RESPONSE, AdoClient, AdoError
+from app.core.ado.url import parse_project_url
 
 ONPREM_HOST = "tfs-projects.cmf.criticalmanufacturing.com"
 CLOUD_URL = "https://dev.azure.com/contoso/Fabrikam%20Plant"
@@ -779,7 +779,7 @@ def test_backlog_maps_escaping_unicode_and_recursion_errors(ado_client, monkeypa
     async def broken(*args):
         raise RecursionError()
 
-    monkeypatch.setattr("app.api.ado_routes.fetch_backlog", broken)
+    monkeypatch.setattr("app.api.features.ado.backlog.fetch_backlog", broken)
     assert _errors(_post(ado_client)) == [UNEXPECTED_RESPONSE]
 
 

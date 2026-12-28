@@ -25,10 +25,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ado_fakes import CHANGED_DATE, CLOSED_DATE, FAKE_PAT, RESOLVED_DATE, STORY_POINTS, FakeAdo, work_item
-from app.api import ado_routes
-from app.config import get_settings
+from app.core.ado import http as ado_http
+from app.core.config import get_settings
 from app.main import app
-from app.services import forecast
+from app.api.features.monte_carlo import simulate as forecast
 from conftest import FIXTURE_PATH
 
 PROJECT = "DSM-Firmenich"
@@ -103,7 +103,7 @@ def _noise_items() -> list[dict]:
 
 
 class TransportPatch:
-    """Replaces `httpx.AsyncClient` in ado_routes so the real
+    """Replaces `httpx.AsyncClient` in core/ado/http so the real
     `get_ado_http_client` builds a client on a MockTransport serving `handler`."""
 
     def __init__(self, handler):
@@ -127,7 +127,7 @@ def client(monkeypatch, fake):
         monkeypatch.delenv(key, raising=False)
     get_settings.cache_clear()
     patch = TransportPatch(fake)
-    monkeypatch.setattr(ado_routes.httpx, "AsyncClient", patch)
+    monkeypatch.setattr(ado_http.httpx, "AsyncClient", patch)
     app.dependency_overrides.clear()
     yield TestClient(app)
     get_settings.cache_clear()

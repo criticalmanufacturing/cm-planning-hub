@@ -1,7 +1,7 @@
 import pytest
 from cryptography.fernet import Fernet
 
-from app.config import (
+from app.core.config import (
     DB_NAME,
     DEFAULT_ADO_TIMEOUT_SECONDS,
     DEFAULT_SESSION_MAX_AGE_SECONDS,

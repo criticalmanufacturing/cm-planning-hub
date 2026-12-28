@@ -15,8 +15,9 @@ import pytest
 from starlette.requests import Request
 from authlib.jose import JsonWebKey, jwt
 
-from app.config import Settings
-from app.mcp_server import auth, deps
+from app.core.config import Settings
+from app.mcp_server import auth
+from app.mcp_server.shared import deps
 from app.mcp_server.auth import McpAuthError, McpAuthMiddleware, TokenVerifier, audience_matches, bearer_token
 
 ISSUER = "https://idp.example.com"

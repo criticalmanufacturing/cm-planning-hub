@@ -20,13 +20,13 @@ from ado_fakes import (
     mock_http_client,
     synthetic_sprint_history,
 )
-from app.api.ado_routes import get_ado_http_client
-from app.config import Settings, get_settings
+from app.api.shared.ado.connection import get_ado_http_client
+from app.core.config import Settings, get_settings
 from app.main import app
-from app.services import ado_sprint_history
-from app.services.ado_backlog import CAP_REACHED
-from app.services.ado_client import PAT_REJECTED, UNEXPECTED_RESPONSE, AdoClient, AdoError
-from app.services.ado_sprint_history import (
+from app.api.features.ado import sprint_history as ado_sprint_history
+from app.core.ado.backlog import CAP_REACHED
+from app.core.ado.client import PAT_REJECTED, UNEXPECTED_RESPONSE, AdoClient, AdoError
+from app.api.features.ado.sprint_history import (
     ITERATION_PATH_REQUIRED,
     STORY_POINTS_FIELD_MISSING,
     fetch_sprint_history,
@@ -36,7 +36,7 @@ from app.services.ado_sprint_history import (
     utc_iso,
     wiql_query,
 )
-from app.services.ado_url import parse_project_url
+from app.core.ado.url import parse_project_url
 
 CLOUD_URL = "https://dev.azure.com/contoso/Fabrikam%20Plant"
 SETTINGS = Settings(ado_allowed_hosts=("dev.azure.com",), ado_timeout_seconds=5.0)
@@ -470,7 +470,7 @@ def test_sprint_history_maps_escaping_unicode_and_recursion_errors(ado_client, m
     async def broken(*args):
         raise UnicodeEncodeError("utf-8", "x", 0, 1, "bad")
 
-    monkeypatch.setattr("app.api.ado_routes.fetch_sprint_history", broken)
+    monkeypatch.setattr("app.api.features.ado.sprint_history.fetch_sprint_history", broken)
     assert _errors(_post(ado_client)) == [UNEXPECTED_RESPONSE]
 
 

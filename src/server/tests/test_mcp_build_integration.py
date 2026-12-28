@@ -13,7 +13,7 @@ import threading
 import pytest
 
 from ado_fakes import FakeAdo, work_item
-from app.mcp_server import deps
+from app.mcp_server.shared import deps
 from db_helpers import run_sql
 from test_mcp_tools_integration import (  # noqa: F401  (fixtures)
     PAT,
@@ -228,13 +228,13 @@ def test_ado_failures_on_create_store_nothing_and_never_echo_the_pat(stack, capl
 
 @pytest.mark.db
 def test_unexpected_failure_while_building_is_generic_and_does_not_log_the_pat(stack, monkeypatch, caplog):
-    from app.mcp_server import plan_tools
-    from app.mcp_server.errors import UNEXPECTED_ERROR
+    from app.mcp_server.shared.release_plan import hydration
+    from app.mcp_server.shared.errors import UNEXPECTED_ERROR
 
     def boom(*args, **kwargs):
         raise RuntimeError(f"internal {PAT}")
 
-    monkeypatch.setattr(plan_tools, "build_board", boom)
+    monkeypatch.setattr(hydration, "build_board", boom)
     with caplog.at_level(logging.DEBUG), deps.override_providers(ado_client=_serve(FakeAdo())):
         message = stack.fail("create_release_plan", create_args(**full_args()))
     assert UNEXPECTED_ERROR in message and PAT not in message
@@ -452,7 +452,7 @@ def test_description_is_truncated_like_the_rest_route_and_oversized_boards_are_r
     assert desc.endswith("…") and len(desc) <= 41  # ADO_DESCRIPTION_MAX_CHARS=40
 
     # a built board over 5 MiB is refused cleanly (the replaced client-side size tests)
-    from app.config import get_settings
+    from app.core.config import get_settings
 
     monkeypatch.setenv("ADO_DESCRIPTION_MAX_CHARS", "6000000")
     get_settings.cache_clear()
@@ -537,7 +537,7 @@ def _bad_argument_cases():
 
 @pytest.mark.parametrize("tool,args", _bad_argument_cases())
 def test_bad_arguments_never_echo_the_pat_call_ado_or_touch_the_database(mcp, caplog, tool, args):
-    from app.db import DB_UNAVAILABLE
+    from app.core.db import DB_UNAVAILABLE
 
     ado = FakeAdo()
     with caplog.at_level(logging.DEBUG), deps.override_providers(

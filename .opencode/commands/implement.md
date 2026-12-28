@@ -1,1 +1,1 @@
-../../.claude/commands/implement.md
+../../.claude/skills/implement/SKILL.md

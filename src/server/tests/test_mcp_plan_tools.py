@@ -5,20 +5,31 @@ import base64
 import copy
 import logging
 from contextlib import ExitStack, asynccontextmanager
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
 import pytest
 
 from ado_fakes import PROJECT_NAME, FakeAdo, mock_http_client, synthetic_backlog, work_item
-from app.config import Settings
-from app.db import DB_UNAVAILABLE
-from app.mcp_server import ado_tools, deps, plan_tools
-from app.mcp_server.errors import UNEXPECTED_ERROR
-from app.schemas import PlanDetail, PlanSummary
-from app.services.ado_client import PAT_REJECTED
-from app.services.plan_from_backlog import decisions_json_schema
-from app.services.plans import NAME_INVALID_CHARS, NAME_REQUIRED, NAME_TOO_LONG
+from app.core.config import Settings
+from app.core.db import DB_UNAVAILABLE
+from app.core import plans
+from app.core.plans import PlanDetailRecord, PlanRecord
+from app.mcp_server.shared import saved_projects as projects
+from app.mcp_server.shared.release_plan import hydration, results
+from app.mcp_server.shared import deps
+from app.mcp_server.tools.ado import ado_fetch_backlog as ado_tools
+from app.mcp_server.shared.errors import UNEXPECTED_ERROR
+from app.mcp_server.tools.release_plan import (
+    create_release_plan,
+    list_release_plans,
+    update_release_plan,
+    validate_release_plan,
+)
+from app.core.ado.client import PAT_REJECTED
+from app.mcp_server.shared.release_plan.decisions import decisions_json_schema
+from app.core.plans import NAME_INVALID_CHARS, NAME_REQUIRED, NAME_TOO_LONG
 from mcp_credentials import saved_projects
 from mcp_helpers import call, failure, ok, run_client, wire
 
@@ -29,6 +40,11 @@ SCOPE = f"{PROJECT_NAME}\\Team A"
 SETTINGS = Settings(
     ado_allowed_hosts=("dev.azure.com",), ado_timeout_seconds=5.0, public_base_url="https://hub.example.com"
 )
+DECISION_TOOLS = {
+    "validate_release_plan": validate_release_plan.ARGUMENTS,
+    "create_release_plan": create_release_plan.ARGUMENTS,
+    "update_release_plan": hydration.DECISION_ARGUMENTS,
+}
 TOOLS = {
     "list_release_plans",
     "get_release_plan",
@@ -62,7 +78,8 @@ def validate_args(**overrides: Any) -> dict[str, Any]:
 
 @pytest.fixture(autouse=True)
 def settings(monkeypatch):
-    monkeypatch.setattr(plan_tools, "get_settings", lambda: SETTINGS)
+    monkeypatch.setattr(hydration, "get_settings", lambda: SETTINGS)
+    monkeypatch.setattr(results, "get_settings", lambda: SETTINGS)
     monkeypatch.setattr(ado_tools, "get_settings", lambda: SETTINGS)
 
 
@@ -70,15 +87,15 @@ class Store:
     """In-memory stand-in for the `plans` service functions."""
 
     def __init__(self) -> None:
-        self.rows: dict[int, PlanDetail] = {}
+        self.rows: dict[int, PlanDetailRecord] = {}
         self.writes = 0
         self.owners: list[int | None] = []
 
     def add(self, state: dict[str, Any], *, name: str = "Stored", kind: str = "cloud", project: str = PROJECT_NAME) -> int:
         plan_id = len(self.rows) + 1
         now = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        self.rows[plan_id] = PlanDetail(
-            id=plan_id, name=name, projectType=kind, projectName=project, createdAt=now, updatedAt=now, state=state
+        self.rows[plan_id] = PlanDetailRecord(
+            id=plan_id, name=name, project_type=kind, project_name=project, created_at=now, updated_at=now, state=state
         )
         return plan_id
 
@@ -97,7 +114,7 @@ class Store:
         if plan_id not in self.rows:
             return None
         self.writes += 1
-        self.rows[plan_id] = self.rows[plan_id].model_copy(update={"name": name.strip(), "state": state})
+        self.rows[plan_id] = replace(self.rows[plan_id], name=name.strip(), state=state)
         return self.rows[plan_id]
 
 
@@ -109,9 +126,9 @@ async def _fake_session():
 @pytest.fixture()
 def store(monkeypatch):
     fake = Store()
-    monkeypatch.setattr(plan_tools.plans, "create_plan", fake.create_plan)
-    monkeypatch.setattr(plan_tools.plans, "get_plan", fake.get_plan)
-    monkeypatch.setattr(plan_tools.plans, "update_plan", fake.update_plan)
+    monkeypatch.setattr(plans, "create_plan", fake.create_plan)
+    monkeypatch.setattr(plans, "get_plan", fake.get_plan)
+    monkeypatch.setattr(plans, "update_plan", fake.update_plan)
     with deps.override_providers(session=_fake_session):
         yield fake
 
@@ -173,12 +190,12 @@ def test_create_and_update_descriptions_explain_the_slim_contract():
     assert "Epic and Feature ids can only be checked" in tools["validate_release_plan"].description
 
 
-@pytest.mark.parametrize("tool", sorted(plan_tools.DECISION_TOOLS))
+@pytest.mark.parametrize("tool", sorted(DECISION_TOOLS))
 def test_decision_tools_advertise_the_slim_input_schema(tool):
     schema = tools_by_name()[tool].input_schema
     properties = schema["properties"]
     assert "state" not in properties
-    assert set(plan_tools.DECISION_TOOLS[tool]) <= set(properties)
+    assert set(DECISION_TOOLS[tool]) <= set(properties)
     assert all(properties[argument].get("description") for argument in properties)
     assert properties["mode"]["enum"] == ["releases", "sprints"]
     assert properties["milestones"]["items"] == {"$ref": "#/$defs/Milestone"}
@@ -288,7 +305,7 @@ def test_validate_unexpected_error_is_generic(monkeypatch):
     def boom(*args, **kwargs):
         raise RuntimeError("secret internal detail")
 
-    monkeypatch.setattr(plan_tools, "parse_decisions", boom)
+    monkeypatch.setattr(validate_release_plan, "parse_decisions", boom)
     text = failure("validate_release_plan", validate_args())
     assert UNEXPECTED_ERROR in text and "secret internal detail" not in text
 
@@ -387,7 +404,7 @@ def test_create_lists_unknown_epic_and_feature_ids_and_stores_nothing(store):
 
 
 def test_create_truncates_descriptions_like_the_backlog_tool(store, monkeypatch):
-    monkeypatch.setattr(plan_tools, "get_settings", lambda: Settings(
+    monkeypatch.setattr(hydration, "get_settings", lambda: Settings(
         ado_allowed_hosts=("dev.azure.com",), ado_timeout_seconds=5.0, ado_description_max_chars=10))
     items = [*synthetic_backlog(), work_item(107, "Feature", "Long", "Team A", parent=101, description="<p>" + "x" * 50 + "</p>")]
     with use(FakeAdo(work_items=items)):
@@ -435,7 +452,7 @@ def test_unexpected_errors_in_create_are_generic_and_log_no_secret(store, monkey
     async def explode(*args, **kwargs):
         raise RuntimeError(f"leaked {PAT}")
 
-    monkeypatch.setattr(plan_tools, "fetch_backlog", explode)
+    monkeypatch.setattr(hydration, "fetch_backlog", explode)
     with use():
         result = call("create_release_plan", create_args())
     assert result.is_error and UNEXPECTED_ERROR in wire(result)
@@ -553,7 +570,7 @@ def test_update_needs_a_usable_stored_connection(state, store):
     plan_id = store.add(state)
     fake = FakeAdo()
     with use(fake):
-        assert plan_tools.STORED_CONNECTION_INVALID in failure("update_release_plan", update_args(plan_id))
+        assert update_release_plan.STORED_CONNECTION_INVALID in failure("update_release_plan", update_args(plan_id))
     assert fake.requests == []
 
 
@@ -602,7 +619,7 @@ def test_update_success_result_and_logs_have_no_pat(store, caplog):
 
 
 def test_list_rejects_a_page_below_one():
-    assert plan_tools.PAGE_INVALID in failure("list_release_plans", {"page": 0})
+    assert list_release_plans.PAGE_INVALID in failure("list_release_plans", {"page": 0})
 
 
 def test_get_rejects_a_non_integer_id():
@@ -649,17 +666,17 @@ def test_unexpected_errors_are_generic_and_logged(caplog):
         text = failure("get_release_plan", {"planId": 1})
     assert UNEXPECTED_ERROR in text
     assert "secret internal detail" not in text
-    record = next(r for r in caplog.records if r.name == "app.mcp_server.errors")
+    record = next(r for r in caplog.records if r.name == "app.mcp_server.shared.errors")
     assert record.exc_info and "secret internal detail" in str(record.exc_info[1])
 
 
 def test_list_items_have_id_and_board_url_and_no_board_from_the_service(monkeypatch):
     async def fake_list(session, page, owner_id=None):
         now = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        detail = PlanDetail(id=7, name="P", projectType="cloud", projectName="Proj", createdAt=now, updatedAt=now, state={})
-        return [PlanSummary(**detail.model_dump(exclude={"state"}))], 1
+        record = PlanRecord(id=7, name="P", project_type="cloud", project_name="Proj", created_at=now, updated_at=now)
+        return [record], 1
 
-    monkeypatch.setattr(plan_tools.plans, "list_plans", fake_list)
+    monkeypatch.setattr(plans, "list_plans", fake_list)
     with deps.override_providers(session=_fake_session):
         result = ok("list_release_plans", {})
     item = result["items"][0]
@@ -669,7 +686,7 @@ def test_list_items_have_id_and_board_url_and_no_board_from_the_service(monkeypa
 
 def test_board_url_is_relative_without_public_base_url(store, monkeypatch):
     relative = Settings(ado_allowed_hosts=("dev.azure.com",), ado_timeout_seconds=5.0)
-    monkeypatch.setattr(plan_tools, "get_settings", lambda: relative)
+    monkeypatch.setattr(results, "get_settings", lambda: relative)
     with use():
         summary = ok("create_release_plan", create_args())
     assert summary["boardUrl"] == f"/release-plan/{summary['id']}"
@@ -778,7 +795,7 @@ def test_create_and_update_need_a_signed_in_user_for_saved_projects(store):
     fake = FakeAdo()
     with use(fake, user=None):
         for name, args in (("create_release_plan", create_args()), ("update_release_plan", update_args(plan_id))):
-            assert plan_tools.projects.AUTH_REQUIRED in failure(name, args)
+            assert projects.AUTH_REQUIRED in failure(name, args)
     assert fake.requests == [] and store.writes == 0
 
 
@@ -789,7 +806,7 @@ def test_list_passes_the_current_user(monkeypatch):
         seen.append(owner_id)
         return [], 0
 
-    monkeypatch.setattr(plan_tools.plans, "list_plans", fake_list)
+    monkeypatch.setattr(plans, "list_plans", fake_list)
     with deps.override_providers(session=_fake_session), deps.bind_user(7):
         ok("list_release_plans", {})
     assert seen == [7]
@@ -799,7 +816,7 @@ def test_a_plan_not_visible_to_the_caller_looks_like_not_found(store, monkeypatc
     async def invisible(session, plan_id, owner_id=None):
         return None
 
-    monkeypatch.setattr(plan_tools.plans, "get_plan", invisible)
+    monkeypatch.setattr(plans, "get_plan", invisible)
     with deps.bind_user(3):
         assert "not found" in failure("get_release_plan", {"planId": 1}).lower()
 
@@ -845,17 +862,19 @@ def test_create_with_no_saved_projects_says_so_and_points_to_settings(store):
 def test_create_needs_a_signed_in_user(store):
     fake = FakeAdo()
     with use(fake, user=None):
-        assert plan_tools.projects.AUTH_REQUIRED in failure("create_release_plan", create_args())
+        assert projects.AUTH_REQUIRED in failure("create_release_plan", create_args())
     assert fake.requests == []
 
 
 def test_create_reports_an_unreadable_stored_pat_without_secrets(store, monkeypatch):
-    from app.services import credentials
+    from app.core import credentials
+    from app.mcp_server.shared import saved_projects
 
     def broken(settings, token):
         raise credentials.StoredPatUnreadableError(credentials.STORED_PAT_UNREADABLE)
 
     monkeypatch.setattr(credentials, "decrypt_pat", broken)
+    monkeypatch.setattr(saved_projects, "decrypt_pat", broken)
     with use():
         text = failure("create_release_plan", create_args())
     assert credentials.STORED_PAT_UNREADABLE in text
@@ -886,7 +905,7 @@ def test_update_with_no_saved_projects_and_without_a_user(store):
     with use(saved=[]):
         assert "No Azure DevOps projects are saved" in failure("update_release_plan", update_args(plan_id))
     with use(user=None):
-        assert plan_tools.projects.AUTH_REQUIRED in failure("update_release_plan", update_args(plan_id))
+        assert projects.AUTH_REQUIRED in failure("update_release_plan", update_args(plan_id))
 
 
 def test_validate_is_offline_and_never_looks_up_the_project():

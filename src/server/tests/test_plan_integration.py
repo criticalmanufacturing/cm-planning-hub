@@ -10,7 +10,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.db import get_session
+from app.core.db import get_session
 from app.main import app
 
 pytestmark = pytest.mark.db

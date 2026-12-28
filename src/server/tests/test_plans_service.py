@@ -4,7 +4,8 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.services import plans
+from app.api.features.release_plan.delete_plan import _delete_plan
+from app.core import plans
 
 pytestmark = pytest.mark.db
 
@@ -36,7 +37,7 @@ def test_create_get_trims_and_roundtrips(clean_db):
 def test_missing_id_returns_none_or_false(clean_db):
     assert run(clean_db, lambda s: plans.get_plan(s, 99)) is None
     assert run(clean_db, lambda s: plans.update_plan(s, 99, "x", STATE)) is None
-    assert run(clean_db, lambda s: plans.delete_plan(s, 99)) is False
+    assert run(clean_db, lambda s: _delete_plan(s, 99)) is False
 
 
 def test_update_changes_name_state_and_bumps_updated_at(clean_db):
@@ -51,7 +52,7 @@ def test_update_changes_name_state_and_bumps_updated_at(clean_db):
 
 def test_delete_removes_row(clean_db):
     created = run(clean_db, lambda s: plans.create_plan(s, "A", "onprem", "P", STATE))
-    assert run(clean_db, lambda s: plans.delete_plan(s, created.id)) is True
+    assert run(clean_db, lambda s: _delete_plan(s, created.id)) is True
     assert run(clean_db, lambda s: plans.get_plan(s, created.id)) is None
 
 

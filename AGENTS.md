@@ -52,8 +52,11 @@ The hub groups its tools by category.
 
 - **Client**: keeps the working state and sends what each request needs. The
   browser only talks to one origin; `/api` is routed to the server.
-- **Server**: stateless apart from the database. Routes stay thin and the
-  business logic lives in `app/services`. Every 422 is `{errors: [str]}`.
+- **Server**: stateless apart from the database, organised in vertical slices:
+  one file per REST endpoint (`app/api/features`) and per MCP tool
+  (`app/mcp_server/tools`), `shared` packages inside each side and `app/core`
+  for what both use. `api` and `mcp_server` never import each other. Every 422
+  is `{errors: [str]}`.
 - **Authentication**: OIDC login run by the server, with a signed session
   cookie. State-changing requests need a CSRF header; `/api/mcp` takes a
   bearer token instead.
@@ -90,13 +93,35 @@ push both images) → git tag.
 
 ### `specs/` and `plans/`
 
-- **`specs/`** — the functional specification: *what* each tool must do. 
-  This is the source of truth for behavior; read the relevant spec before changing a feature.
+Requirements and plans are organised in two ways. Use the **new way** for all
+new work; the **old way** still holds most of what the existing tools do.
+
+#### New way: one folder per feature (`refine-and-plan` skill)
+
+The `refine-and-plan` skill writes both documents of a feature together, in
+`plans/<feature>/`:
+
+- **`spec.md`** — *what* changes and why: goals and non-goals, functional
+  decisions, and numbered requirements (`R1`, …) with GIVEN / WHEN / THEN
+  scenarios (`S1`, …). It is the source of truth for the behavior it covers.
+- **`plan.md`** — *how*: phases as independent deliverable slices, each with
+  its API changes, data model changes, task checkboxes, verification plan and
+  *Phase Summary*.
+
+To change a feature that already has a folder, update its two files; don't
+create a second folder.
+
+#### Old way: `specs/` and single-file plans
+
+- **`specs/`** — the functional specification of each tool, one file per topic
+  (`specs/*.md`). It describes the behavior built before the feature folders:
+  read the relevant spec before changing that behavior. Where a newer
+  `plans/<feature>/spec.md` differs from it, the newer one wins. New
+  requirements go in a feature folder, not in a new `specs/` file.
   `specs/templates/` is not committed — never import or read it.
-- **`plans/`** — implementation plans, one per piece of work, with phases,
-  checkboxes and *Phase Summaries*. They record *how* and *why* things were
-  built (decisions agreed with the user, API contracts, edge cases) that
-  cannot be re-derived from the code. Key ones:
+- **`plans/<name>.md`** — implementation plans with no separate spec. Don't
+  create new ones or convert the existing ones. They record decisions, API
+  contracts and edge cases that cannot be re-derived from the code. Key ones:
   - `monte-carlo-app.md` — "Key decisions": simulation/validation business
     rules (ranking, percentiles, the `>50` sprints sentinel, business days).
   - `release-plan-board.md`, `release-plan-import-export.md`, `release-plan-ado.md` — Release Plan features reference.
@@ -105,21 +130,16 @@ push both images) → git tag.
     (Phase 5 = current slim create/update input),
     strict board validation rules and the ADO description limit.
 
-  When working on a plan, follow its "For Future Agents" section (tick
-  checkboxes, update phase status, write the Phase Summary). Create a new
-  plan only when the user explicitly asks for one or references a planning
-  skill such as `real-work` (see **Planning** below).
+#### Working on a plan
 
-## Development workflow and subagents
+Both kinds of plan are implemented the same way: follow the plan's "For Future
+Agents" section (tick checkboxes, update phase status, write the Phase
+Summary). Create a new plan only when the user explicitly asks for one or
+references a planning skill such as `refine-and-plan` (see **Planning** below).
 
-Three subagents are defined in `.claude/agents/` and the `/implement`
-command in `.claude/commands/` (Claude Code). OpenCode uses the same files
-through per-file symlinks in `.opencode/agents/` and `.opencode/commands/`
-(OpenCode does not follow a symlinked directory). Edit them only in
-`.claude/`, and when adding an agent or command also add its symlink, e.g.
-`ln -s ../../.claude/agents/<name>.md .opencode/agents/<name>.md`. Agent
-files carry both Claude (`name`, `tools`) and OpenCode (`mode`,
-`permissions`) frontmatter; each tool ignores the other's keys.
+## Development workflow, subagents and skills
+
+Three subagents are defined in `.claude/agents/`:
 
 | Subagent | Area | Writes |
 | --- | --- | --- |
@@ -127,33 +147,41 @@ files carry both Claude (`name`, `tools`) and OpenCode (`mode`,
 | `frontend-developer` | `src/client`, `specs/` | React/TS changes + **unit tests** only |
 | `qa-engineer` | review of the change, tests, `specs/` | **integration / end-to-end tests** only; never production code |
 
+Two skills are defined in `.claude/skills/`:
+
+| Skill | Use | Invoked by |
+| --- | --- | --- |
+| `implement` | implements a plan, or a small change, with the subagents | the user only (`/implement`) |
+| `refine-and-plan` | refines a feature or GitHub issue into `spec.md` and a phased `plan.md` | the user or the agent, when planning is requested |
+
 Work is split into two separate steps, each started by its own user
 prompt: **Planning** (only when asked) and **Implementation**. Never move
 from one to the other in the same turn.
 
 **Models.** Planning runs in the main conversation, on its model. The
-implementation subagents run on **Sonnet 5.5**. That default lives in each
+implementation subagents run on **Sonnet 5.6**. That default lives in each
 harness's config, not in the agent files:
 
 - Claude Code: `.claude/settings.json` →
-  `env.CLAUDE_CODE_SUBAGENT_MODEL = "claude-sonnet-5-5"`.
+  `env.CLAUDE_CODE_SUBAGENT_MODEL = "claude-sonnet-5-6"`.
 - OpenCode: `opencode.json` → `agent.<name>.model =
-  "github-copilot/claude-sonnet-5.5"` (add an entry when adding an agent).
+  "github-copilot/claude-sonnet-5.6"` (add an entry when adding an agent).
 
 ### Planning (only on request)
 
 Run this only when the user explicitly asks for a plan or references a
-planning skill such as `real-work`. The main session writes the plan
-itself (no developer or QA subagents):
+planning skill such as `refine-and-plan`. The main session does it itself (no
+developer or QA subagents), following that skill:
 
-1. Read the request, the relevant `specs/` and existing `plans/`.
-2. Create the plan in `plans/<name>.md` following the `real-work` skill:
-   phases with checkboxes, the split into backend and frontend tasks, and,
-   if the change crosses the API, the API contract (route,
-   request/response shapes, 422 `{errors: [str]}` cases).
-3. Stop and hand the plan to the user for review: give its path and a
+1. Read the request (a description or a GitHub issue), the relevant `specs/`
+   and existing `plans/`, and refine the requirements with the user until no
+   decision is open.
+2. Write `plans/<feature>/spec.md` and `plan.md` together: phases with
+   checkboxes and each phase's API and data model changes. Update the folder
+   if it already exists.
+3. Stop and hand both files to the user for review: give their paths and a
    short summary. Don't change `src/`, don't write tests and don't start
-   implementing. Revise the plan if the user asks for changes.
+   implementing. Revise them if the user asks for changes.
 
 Implementation of a plan starts only when the user later asks for it.
 
@@ -163,12 +191,12 @@ Started with `/implement` (Claude Code and OpenCode), which takes a plan
 or, for small and quick changes, a description:
 
 ```text
-/implement plans/<name>.md [phases or tasks]   # no scope = everything not done yet
+/implement plans/<feature> [phases or tasks]    # no scope = everything not done yet
 /implement <description of the change>
 ```
 
 The workflow (Prepare → Develop → QA → Fix loop → Wrap up), its exit criteria
-and the verification commands are defined in `.claude/commands/implement.md`.
+and the verification commands are defined in `.claude/skills/implement/SKILL.md`.
 For any other request that changes `src/server` or `src/client`, read that
 file and follow it.
 

@@ -11,14 +11,16 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
-from app.api.ado_routes import router as ado_router
-from app.api.auth_routes import router as auth_router
-from app.api.deps import ApiError, require_csrf, require_user
-from app.api.plan_routes import router as plan_router
-from app.api.routes import public_router, router
-from app.api.settings_routes import router as settings_router
-from app.config import Settings, get_settings
-from app.db import dispose_engine, migrate_to_head, wait_for_database
+from app.api.features.ado.router import router as ado_router
+from app.api.features.auth.router import router as auth_router
+from app.api.features.health.router import router as health_router
+from app.api.features.monte_carlo.router import router as monte_carlo_router
+from app.api.features.release_plan.router import router as plan_router
+from app.api.features.settings.router import router as settings_router
+from app.api.shared.auth.dependencies import require_csrf, require_user
+from app.api.shared.errors import ApiError
+from app.core.config import Settings, get_settings
+from app.core.db import dispose_engine, migrate_to_head, wait_for_database
 from app.mcp_server.auth import METADATA_PATH, MCP_RESOURCE_PATH, McpAuthMiddleware, protected_resource_metadata
 from app.mcp_server.server import MCP_PATH, create_mcp_app, create_mcp_server
 
@@ -119,9 +121,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Everything except /api/health, /api/auth/* and /api/mcp needs a session.
     protected = [Depends(require_user), Depends(require_csrf)]
-    app.include_router(public_router, prefix="/api")
+    app.include_router(health_router, prefix="/api")
     app.include_router(auth_router, prefix="/api/auth")
-    app.include_router(router, prefix="/api", dependencies=protected)
+    app.include_router(monte_carlo_router, prefix="/api", dependencies=protected)
     app.include_router(ado_router, prefix="/api/ado", dependencies=protected)
     app.include_router(plan_router, prefix="/api/plan", dependencies=protected)
     app.include_router(settings_router, prefix="/api/settings/ado-credentials", dependencies=protected)
