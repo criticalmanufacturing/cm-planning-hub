@@ -10,9 +10,9 @@ from authlib.integrations.starlette_client import OAuth
 from joserfc import jwt
 from joserfc.jwk import RSAKey
 
-from app.api.auth_routes import get_oidc_client
-from app.config import get_settings
-from app.db import get_session
+from app.api.shared.auth.oidc import get_oidc_client
+from app.core.config import get_settings
+from app.core.db import get_session
 from app.main import create_app
 from fastapi.testclient import TestClient
 

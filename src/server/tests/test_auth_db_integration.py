@@ -8,9 +8,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.api.auth_routes import get_oidc_client
-from app.config import get_settings
-from app.db import get_session
+from app.api.shared.auth.oidc import get_oidc_client
+from app.core.config import get_settings
+from app.core.db import get_session
 from app.main import create_app
 from db_helpers import alembic_config, run_sql
 from test_auth_routes import CLAIMS, FakeOidc, make_settings

@@ -2,7 +2,7 @@ from datetime import date
 
 import numpy as np
 
-from app.services.simulation import (
+from app.api.features.monte_carlo.simulate import (
     MAX_SPRINT_WINDOW,
     compute_completion_date,
     compute_confidence_results,

@@ -1,0 +1,662 @@
+{
+  "instructions": "Build and store Release Plan boards from an Azure DevOps backlog. Read it with ado_fetch_backlog, then send only your decisions (milestones, flags, Epic order, Feature to milestone) to create_release_plan or update_release_plan, which fill in the rest from Azure DevOps. Check them with validate_release_plan; their schema is get_release_plan_schema.",
+  "tools": [
+    {
+      "name": "list_release_plans",
+      "description": "List the stored Release Plans, most recently updated first, 10 per page. Returns {items, total, page, pageSize}; each item carries the plan's `id`, name, project and `boardUrl`, but no board. The `id` is an internal handle used only as `planId` for get_release_plan / update_release_plan: never show it to the user. Refer to plans by name and project, and give the `boardUrl` when pointing the user to a plan.",
+      "inputSchema": {
+        "properties": {
+          "page": {
+            "default": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "title": "list_release_plansArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "list_release_plansDictOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_release_plan",
+      "description": "Read one stored Release Plan: its `id`, name, project and the full board in `state`, plus the `boardUrl` where a person opens it. Use it before update_release_plan to start from the current board. The `id` is an internal handle (the `planId` of this and update_release_plan): never show it to the user; refer to the plan by name and project and give the `boardUrl`.",
+      "inputSchema": {
+        "properties": {
+          "planId": {
+            "title": "Planid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "planId"
+        ],
+        "title": "get_release_planArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "get_release_planDictOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_release_plan_schema",
+      "description": "Return the JSON Schema of the decisions accepted by validate_release_plan, create_release_plan and update_release_plan: mode, milestones, flags, epicOrder and assignments (create and validate also take the flat arguments projectName, scopeType and scopePath, which are not part of this schema). Uniqueness and references between ids are checked by validate_release_plan, not by the schema.",
+      "inputSchema": {
+        "properties": {},
+        "title": "get_release_plan_schemaArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "get_release_plan_schemaDictOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "validate_release_plan",
+      "description": "Check your decisions for a Release Plan offline, without calling Azure DevOps and without storing anything. Takes the same decisions as create_release_plan (projectName, scopeType, scopePath, mode, milestones, flags, epicOrder, assignments). Returns {valid: true} or {valid: false, errors} listing every problem at once: structure, duplicate milestone or flag ids, flag and assignment references to milestones, flags outside `sprints` mode, repeated epicOrder entries. There is no PAT argument, and the saved project name is not looked up here. Epic and Feature ids can only be checked against the backlog, so unknown ids are reported by create_release_plan and update_release_plan, not here. The format is the input schema, also returned by get_release_plan_schema.",
+      "inputSchema": {
+        "properties": {
+          "projectName": {
+            "type": "string",
+            "description": "The name of one of the user's saved Azure DevOps projects (Settings); ask the user."
+          },
+          "scopeType": {
+            "type": "string",
+            "enum": [
+              "area",
+              "iteration"
+            ],
+            "description": "\"area\" or \"iteration\"."
+          },
+          "scopePath": {
+            "type": "string",
+            "description": "The Area or Iteration path, e.g. `Project\\Team A`."
+          },
+          "mode": {
+            "default": "releases",
+            "description": "`releases`: milestones are releases; `sprints`: milestones are sprints, and flags are allowed.",
+            "enum": [
+              "releases",
+              "sprints"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "milestones": {
+            "description": "Board rows in order; may be empty.",
+            "items": {
+              "$ref": "#/$defs/Milestone"
+            },
+            "title": "Milestones",
+            "type": "array"
+          },
+          "flags": {
+            "description": "Milestone flags; only in `sprints` mode.",
+            "items": {
+              "$ref": "#/$defs/Flag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "epicOrder": {
+            "description": "Epic ids in board-column order, left to right; `no-epic` is the column of the Features without an Epic. Epics left out are appended in ascending id order.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Epicorder",
+            "type": "array"
+          },
+          "assignments": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Feature id -> milestone id, or null for Unplanned. Features not listed are Unplanned.",
+            "title": "Assignments",
+            "type": "object"
+          }
+        },
+        "required": [
+          "projectName",
+          "scopeType",
+          "scopePath",
+          "milestones",
+          "epicOrder",
+          "assignments"
+        ],
+        "title": "validate_release_planArguments",
+        "type": "object",
+        "$defs": {
+          "Flag": {
+            "additionalProperties": false,
+            "description": "A milestone flag placed after a milestone; Sprints mode only.",
+            "properties": {
+              "id": {
+                "default": "",
+                "description": "Unique id; a random one is assigned when empty.",
+                "title": "Id",
+                "type": "string"
+              },
+              "name": {
+                "default": "",
+                "description": "Display name; `Milestone` when empty.",
+                "title": "Name",
+                "type": "string"
+              },
+              "date": {
+                "default": "",
+                "description": "Date as YYYY-MM-DD, or empty for no date.",
+                "title": "Date",
+                "type": "string"
+              },
+              "afterMsId": {
+                "description": "Id of the milestone the flag is placed after.",
+                "minLength": 1,
+                "title": "Aftermsid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "afterMsId"
+            ],
+            "title": "Flag",
+            "type": "object"
+          },
+          "Milestone": {
+            "additionalProperties": false,
+            "description": "A board row (release or sprint).",
+            "properties": {
+              "id": {
+                "description": "Unique id referenced by Feature `milestoneId` and flag `afterMsId`.",
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "name": {
+                "description": "Display name, e.g. `MVP` or `Sprint 12`.",
+                "minLength": 1,
+                "title": "Name",
+                "type": "string"
+              },
+              "date": {
+                "default": "",
+                "description": "Target date as YYYY-MM-DD, or empty for no date.",
+                "title": "Date",
+                "type": "string"
+              },
+              "color": {
+                "description": "Row color; when omitted one of the palette colors is assigned by position.",
+                "enum": [
+                  "#4E98D1",
+                  "#60C5B5",
+                  "#EBC160",
+                  "#D8804B",
+                  "#B64234",
+                  "#802D6C",
+                  "#0362A4",
+                  "#274B76"
+                ],
+                "title": "Color",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "title": "Milestone",
+            "type": "object"
+          }
+        }
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "validate_release_planDictOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_release_plan",
+      "description": "Store a new Release Plan built from an Azure DevOps backlog and return its summary with the `boardUrl` to give to the user. You decide only the milestones, the flags (sprints mode), the order of the Epics (`epicOrder`, the board columns left to right) and which milestone each Feature goes in (`assignments`, Feature id -> milestone id; Features left out are Unplanned). The server reads the Epics and Features from Azure DevOps in the same call and fills in titles, states, sizes, iteration paths and descriptions: never retype them. Read the backlog, descriptions included, with ado_fetch_backlog to decide, and use the ids it returns. Epics missing from `epicOrder` are appended in ascending id order; `no-epic` is the column of the Features without an Epic. There is no PAT argument: ask the user for the name of one of their saved Azure DevOps projects (`projectName`, case-insensitive) and the scope (`scopeType`, `scopePath`); the server reads the project URL and the PAT from the user's saved projects, and the error lists the saved names when it is not found. The plan's project type and name come from that project and what Azure DevOps returns, and the board is named `name`. Nothing is stored when Azure DevOps or the decisions fail; every decision error is listed at once.",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The plan name shown to users (1-200 characters)."
+          },
+          "projectName": {
+            "type": "string",
+            "description": "The name of one of the user's saved Azure DevOps projects (Settings); ask the user."
+          },
+          "scopeType": {
+            "type": "string",
+            "enum": [
+              "area",
+              "iteration"
+            ],
+            "description": "\"area\" or \"iteration\"."
+          },
+          "scopePath": {
+            "type": "string",
+            "description": "The Area or Iteration path, e.g. `Project\\Team A`."
+          },
+          "mode": {
+            "default": "releases",
+            "description": "`releases`: milestones are releases; `sprints`: milestones are sprints, and flags are allowed.",
+            "enum": [
+              "releases",
+              "sprints"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "milestones": {
+            "description": "Board rows in order; may be empty.",
+            "items": {
+              "$ref": "#/$defs/Milestone"
+            },
+            "title": "Milestones",
+            "type": "array"
+          },
+          "flags": {
+            "description": "Milestone flags; only in `sprints` mode.",
+            "items": {
+              "$ref": "#/$defs/Flag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "epicOrder": {
+            "description": "Epic ids in board-column order, left to right; `no-epic` is the column of the Features without an Epic. Epics left out are appended in ascending id order.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Epicorder",
+            "type": "array"
+          },
+          "assignments": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Feature id -> milestone id, or null for Unplanned. Features not listed are Unplanned.",
+            "title": "Assignments",
+            "type": "object"
+          }
+        },
+        "title": "create_release_planArguments",
+        "type": "object",
+        "required": [
+          "name",
+          "projectName",
+          "scopeType",
+          "scopePath",
+          "milestones",
+          "epicOrder",
+          "assignments"
+        ],
+        "$defs": {
+          "Flag": {
+            "additionalProperties": false,
+            "description": "A milestone flag placed after a milestone; Sprints mode only.",
+            "properties": {
+              "id": {
+                "default": "",
+                "description": "Unique id; a random one is assigned when empty.",
+                "title": "Id",
+                "type": "string"
+              },
+              "name": {
+                "default": "",
+                "description": "Display name; `Milestone` when empty.",
+                "title": "Name",
+                "type": "string"
+              },
+              "date": {
+                "default": "",
+                "description": "Date as YYYY-MM-DD, or empty for no date.",
+                "title": "Date",
+                "type": "string"
+              },
+              "afterMsId": {
+                "description": "Id of the milestone the flag is placed after.",
+                "minLength": 1,
+                "title": "Aftermsid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "afterMsId"
+            ],
+            "title": "Flag",
+            "type": "object"
+          },
+          "Milestone": {
+            "additionalProperties": false,
+            "description": "A board row (release or sprint).",
+            "properties": {
+              "id": {
+                "description": "Unique id referenced by Feature `milestoneId` and flag `afterMsId`.",
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "name": {
+                "description": "Display name, e.g. `MVP` or `Sprint 12`.",
+                "minLength": 1,
+                "title": "Name",
+                "type": "string"
+              },
+              "date": {
+                "default": "",
+                "description": "Target date as YYYY-MM-DD, or empty for no date.",
+                "title": "Date",
+                "type": "string"
+              },
+              "color": {
+                "description": "Row color; when omitted one of the palette colors is assigned by position.",
+                "enum": [
+                  "#4E98D1",
+                  "#60C5B5",
+                  "#EBC160",
+                  "#D8804B",
+                  "#B64234",
+                  "#802D6C",
+                  "#0362A4",
+                  "#274B76"
+                ],
+                "title": "Color",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "title": "Milestone",
+            "type": "object"
+          }
+        }
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "create_release_planDictOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_release_plan",
+      "description": "Replace the board of a stored Release Plan (last write wins) and return its summary with the `boardUrl`. `planId` is the internal `id` from list_release_plans or get_release_plan, never shown to the user. You decide only the milestones, the flags (sprints mode), the order of the Epics (`epicOrder`, the board columns left to right) and which milestone each Feature goes in (`assignments`, Feature id -> milestone id; Features left out are Unplanned). The server reads the Epics and Features from Azure DevOps in the same call and fills in titles, states, sizes, iteration paths and descriptions: never retype them. Read the backlog, descriptions included, with ado_fetch_backlog to decide, and use the ids it returns. Epics missing from `epicOrder` are appended in ascending id order; `no-epic` is the column of the Features without an Epic. The connection is the stored one, so it is not sent; the plan's project cannot change. There is no PAT argument: the PAT is the one the user saved for the plan's project, and the error lists their saved projects when it is missing. The update is a full replace of your decisions and a sync with Azure DevOps: titles, states, sizes, descriptions and iterations are refreshed and items no longer in scope disappear. Call get_release_plan first and resend the assignments, milestones and flags you keep, because Features absent from `assignments` become Unplanned; drop the assignments of Features that left the backlog (get_release_plan still returns them), and the error listing unknown Feature ids tells you which. `mode` defaults to `releases` and `flags` to none. A null `name` keeps the stored name. An open board in the browser does not refresh and its autosave can overwrite this update, so ask the user to close the board in the browser before updating.",
+      "inputSchema": {
+        "properties": {
+          "planId": {
+            "type": "integer",
+            "description": "The internal `id` of the plan (never shown to the user)."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "New plan name; null keeps the stored name."
+          },
+          "mode": {
+            "default": "releases",
+            "description": "`releases`: milestones are releases; `sprints`: milestones are sprints, and flags are allowed.",
+            "enum": [
+              "releases",
+              "sprints"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "milestones": {
+            "description": "Board rows in order; may be empty.",
+            "items": {
+              "$ref": "#/$defs/Milestone"
+            },
+            "title": "Milestones",
+            "type": "array"
+          },
+          "flags": {
+            "description": "Milestone flags; only in `sprints` mode.",
+            "items": {
+              "$ref": "#/$defs/Flag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "epicOrder": {
+            "description": "Epic ids in board-column order, left to right; `no-epic` is the column of the Features without an Epic. Epics left out are appended in ascending id order.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Epicorder",
+            "type": "array"
+          },
+          "assignments": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Feature id -> milestone id, or null for Unplanned. Features not listed are Unplanned.",
+            "title": "Assignments",
+            "type": "object"
+          }
+        },
+        "title": "update_release_planArguments",
+        "type": "object",
+        "required": [
+          "planId",
+          "milestones",
+          "epicOrder",
+          "assignments"
+        ],
+        "$defs": {
+          "Flag": {
+            "additionalProperties": false,
+            "description": "A milestone flag placed after a milestone; Sprints mode only.",
+            "properties": {
+              "id": {
+                "default": "",
+                "description": "Unique id; a random one is assigned when empty.",
+                "title": "Id",
+                "type": "string"
+              },
+              "name": {
+                "default": "",
+                "description": "Display name; `Milestone` when empty.",
+                "title": "Name",
+                "type": "string"
+              },
+              "date": {
+                "default": "",
+                "description": "Date as YYYY-MM-DD, or empty for no date.",
+                "title": "Date",
+                "type": "string"
+              },
+              "afterMsId": {
+                "description": "Id of the milestone the flag is placed after.",
+                "minLength": 1,
+                "title": "Aftermsid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "afterMsId"
+            ],
+            "title": "Flag",
+            "type": "object"
+          },
+          "Milestone": {
+            "additionalProperties": false,
+            "description": "A board row (release or sprint).",
+            "properties": {
+              "id": {
+                "description": "Unique id referenced by Feature `milestoneId` and flag `afterMsId`.",
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "name": {
+                "description": "Display name, e.g. `MVP` or `Sprint 12`.",
+                "minLength": 1,
+                "title": "Name",
+                "type": "string"
+              },
+              "date": {
+                "default": "",
+                "description": "Target date as YYYY-MM-DD, or empty for no date.",
+                "title": "Date",
+                "type": "string"
+              },
+              "color": {
+                "description": "Row color; when omitted one of the palette colors is assigned by position.",
+                "enum": [
+                  "#4E98D1",
+                  "#60C5B5",
+                  "#EBC160",
+                  "#D8804B",
+                  "#B64234",
+                  "#802D6C",
+                  "#0362A4",
+                  "#274B76"
+                ],
+                "title": "Color",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "title": "Milestone",
+            "type": "object"
+          }
+        }
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "update_release_planDictOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "ado_fetch_backlog",
+      "description": "Read the Epics and Features under an Azure DevOps Area or Iteration path, with the project's iterations. Use it first to get the backlog a Release Plan board is built from. Ask the user for the name of one of their saved Azure DevOps projects (`projectName`, case-insensitive) and the scope: never guess them. There is no PAT argument: the server reads the project URL and the PAT from the user's saved projects, and the error lists the saved names when the project is not found. The result is the same as POST /api/ado/backlog: {project, projectUrl, scope, fetchedAt, workItems, iterations, warnings}; descriptions are truncated to a configured length.",
+      "inputSchema": {
+        "properties": {
+          "projectName": {
+            "type": "string",
+            "description": "The name of one of the user's saved Azure DevOps projects (Settings); ask the user."
+          },
+          "scopeType": {
+            "type": "string",
+            "enum": [
+              "area",
+              "iteration"
+            ],
+            "description": "\"area\" or \"iteration\"."
+          },
+          "scopePath": {
+            "type": "string",
+            "description": "The Area or Iteration path, e.g. `Project\\Team A`."
+          }
+        },
+        "title": "ado_fetch_backlogArguments",
+        "type": "object",
+        "required": [
+          "projectName",
+          "scopeType",
+          "scopePath"
+        ]
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "ado_fetch_backlogDictOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

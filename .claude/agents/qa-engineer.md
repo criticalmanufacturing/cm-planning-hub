@@ -20,9 +20,9 @@ Inspect the change (`git diff` and the changed-files list the coordinator
 gave you) against:
 
 - **Functional spec**: `specs/*.md`).
-- **API contract**: `app/schemas.py` ↔ `src/client/src/types.ts` agree;
+- **API contract**: the schemas in `app/api/features/` ↔ the client types agree;
   every 422 is `{errors: [str]}`.
-- **Best practices**: Python (types, layering routes → services, own error
+- **Best practices**: Python (types, vertical slices and their dependency rules, own error
   types, vectorized NumPy) and React/TS (strict typing, hooks correctness,
   `lib/monteCarlo/api.ts`/`monteCarloStore.tsx`/`runSimulation.ts`/toast conventions, accessibility).
 - **Test quality** of the developers' unit tests: do they cover the change,

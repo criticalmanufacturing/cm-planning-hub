@@ -15,14 +15,14 @@ from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
 from ado_fakes import PROJECT_NAME, FakeAdo, mock_http_client, work_item
-from app.api.ado_routes import get_ado_http_client
-from app.config import Settings, get_settings
-from app.db import DB_UNAVAILABLE, get_session
+from app.api.shared.ado.connection import get_ado_http_client
+from app.core.config import Settings, get_settings
+from app.core.db import DB_UNAVAILABLE, get_session
 from app.main import app
-from app.mcp_server import deps
-from app.mcp_server.errors import UNEXPECTED_ERROR
-from app.services import ado_backlog
-from app.services.plan_from_backlog import decisions_json_schema
+from app.mcp_server.shared import deps
+from app.mcp_server.shared.errors import UNEXPECTED_ERROR
+from app.core.ado import backlog as ado_backlog
+from app.mcp_server.shared.release_plan.decisions import decisions_json_schema
 from mcp_credentials import saved_projects, saved_projects_over_http
 from mcp_helpers import db_provider
 
@@ -227,12 +227,12 @@ def test_unknown_tool_and_bad_arguments_do_not_500(mcp):
 
 
 def test_unexpected_error_is_generic_and_logged_server_side(mcp, monkeypatch, caplog):
-    from app.mcp_server import plan_tools
+    from app.mcp_server.tools.release_plan import validate_release_plan
 
     def boom(*a, **k):
         raise RuntimeError("secret-internal-detail")
 
-    monkeypatch.setattr(plan_tools, "parse_decisions", boom)
+    monkeypatch.setattr(validate_release_plan, "parse_decisions", boom)
     with caplog.at_level(logging.DEBUG):
         message = mcp.fail("validate_release_plan", {**connection(), **decisions()})
     assert UNEXPECTED_ERROR in message and "secret-internal-detail" not in message
@@ -472,7 +472,7 @@ def test_pat_is_in_no_result_error_or_log_at_any_level(mcp, fixed_clock, caplog)
         raise RuntimeError(f"boom {PAT}")
 
     with deps.override_providers(ado_client=_serve(_fake_ado())):
-        import app.mcp_server.ado_tools as ado_tools
+        import app.mcp_server.tools.ado.ado_fetch_backlog as ado_tools
 
         original = ado_tools.fetch_backlog
         ado_tools.fetch_backlog = explode

@@ -1,4 +1,4 @@
-"""Unit tests for `app.services.plan_from_backlog`: validating the agent's
+"""Unit tests for `app.mcp_server.shared.release_plan.decisions`: validating the agent's
 decisions and building the board from an in-memory backlog (the grouping
 mirrors `groupBacklog` / `planFromBacklog` in fromBacklog.ts)."""
 
@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from app.services.plan_board import NO_EPIC_ID, NO_EPIC_TITLE, validate_board
-from app.services.plan_from_backlog import (
+from app.mcp_server.shared.release_plan.board_validation import NO_EPIC_ID, NO_EPIC_TITLE, validate_board
+from app.mcp_server.shared.release_plan.decisions import (
     build_board,
     decisions_json_schema,
     group_backlog,

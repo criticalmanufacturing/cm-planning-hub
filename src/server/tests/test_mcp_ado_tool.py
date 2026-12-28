@@ -12,14 +12,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ado_fakes import PROJECT_NAME, FakeAdo, mock_http_client, synthetic_backlog, work_item
-from app.api.ado_routes import get_ado_http_client
-from app.config import Settings, get_settings
+from app.api.shared.ado.connection import get_ado_http_client
+from app.core.config import Settings, get_settings
 from app.main import app
-from app.mcp_server import ado_tools, deps, projects
-from app.mcp_server.errors import UNEXPECTED_ERROR
-from app.services import ado_backlog
-from app.services.ado_backlog import SCOPE_REQUIRED
-from app.services.ado_client import PAT_REJECTED, UNEXPECTED_RESPONSE
+from app.mcp_server.shared import deps
+from app.mcp_server.shared import saved_projects as projects
+from app.mcp_server.tools.ado import ado_fetch_backlog as ado_tools
+from app.mcp_server.shared.errors import UNEXPECTED_ERROR
+from app.core.ado import backlog as ado_backlog
+from app.core.ado.backlog import SCOPE_REQUIRED
+from app.core.ado.client import PAT_REJECTED, UNEXPECTED_RESPONSE
 from mcp_credentials import saved_projects
 from mcp_helpers import call, failure, ok, wire
 

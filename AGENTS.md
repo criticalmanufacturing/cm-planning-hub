@@ -52,8 +52,11 @@ The hub groups its tools by category.
 
 - **Client**: keeps the working state and sends what each request needs. The
   browser only talks to one origin; `/api` is routed to the server.
-- **Server**: stateless apart from the database. Routes stay thin and the
-  business logic lives in `app/services`. Every 422 is `{errors: [str]}`.
+- **Server**: stateless apart from the database, organised in vertical slices:
+  one file per REST endpoint (`app/api/features`) and per MCP tool
+  (`app/mcp_server/tools`), `shared` packages inside each side and `app/core`
+  for what both use. `api` and `mcp_server` never import each other. Every 422
+  is `{errors: [str]}`.
 - **Authentication**: OIDC login run by the server, with a signed session
   cookie. State-changing requests need a CSRF header; `/api/mcp` takes a
   bearer token instead.

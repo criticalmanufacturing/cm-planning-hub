@@ -1,4 +1,4 @@
-"""Unit tests for plan owner scoping (services/plans.py, plan_routes.py) and
+"""Unit tests for plan owner scoping (core/plans.py, features/release_plan) and
 the user-row check of `require_user`. Scripted session, no PostgreSQL."""
 import asyncio
 from datetime import datetime, timezone
@@ -6,11 +6,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.api import plan_routes
-from app.api.deps import ApiError, require_user
-from app.config import Settings
-from app.models import ReleasePlanRow, User
-from app.services import plans
+from app.api.features.release_plan import create_plan, delete_plan, get_plan, list_plans, update_plan
+from app.api.features.release_plan.delete_plan import _delete_plan
+from app.api.shared.auth.dependencies import require_user
+from app.api.shared.errors import ApiError
+from app.core.config import Settings
+from app.core.models import ReleasePlanRow, User
+from app.core import plans
+from app.core.plans import PlanDetailRecord
 from fake_session import FakeSession
 
 STATE = {"schema": "release-planner-features", "milestones": []}
@@ -31,7 +34,7 @@ def plan_row(id: int = 4, owner_id: int | None = 1) -> ReleasePlanRow:
 VISIBLE = "release_plans.owner_id = 5 OR release_plans.owner_id IS NULL"
 
 
-# --- services/plans.py ------------------------------------------------------------
+# --- core/plans.py ----------------------------------------------------------------
 
 
 def scoped(sql: str) -> bool:
@@ -73,7 +76,7 @@ def test_impossible_ids_never_query(plan_id):
     session = FakeSession([plan_row()])
     assert run(plans.get_plan(session, plan_id, 5)) is None
     assert run(plans.update_plan(session, plan_id, "n", STATE, 5)) is None
-    assert run(plans.delete_plan(session, plan_id, 5)) is False
+    assert run(_delete_plan(session, plan_id, 5)) is False
     assert session.statements == []
 
 
@@ -109,12 +112,12 @@ def test_update_without_an_owner_can_edit_any_plan_as_mcp_does():
 
 def test_delete_is_scoped_and_false_when_not_visible():
     session = FakeSession(rowcount=0)
-    assert run(plans.delete_plan(session, 4, 5)) is False
+    assert run(_delete_plan(session, 4, 5)) is False
     assert VISIBLE in session.sql()
-    assert run(plans.delete_plan(FakeSession(rowcount=1), 4, 5)) is True
+    assert run(_delete_plan(FakeSession(rowcount=1), 4, 5)) is True
 
 
-# --- plan_routes.py passes the session user ------------------------------------------
+# --- the endpoints pass the session user ---------------------------------------------
 
 
 @pytest.fixture()
@@ -139,11 +142,15 @@ def recorded(monkeypatch):
 
     async def fake_create(session, name, project_type, project_name, state, owner_id=None):
         calls.append(("create", owner_id))
-        return SimpleNamespace(model_dump=lambda **kw: {})
+        return PlanDetailRecord(
+            id=1, name=name, project_type=project_type, project_name=project_name,
+            created_at=NOW, updated_at=NOW, state=state,
+        )
 
     for name, fn in [("list_plans", fake_list), ("get_plan", fake_get), ("update_plan", fake_update),
-                     ("delete_plan", fake_delete), ("create_plan", fake_create)]:
-        monkeypatch.setattr(plan_routes.plans, name, fn)
+                     ("create_plan", fake_create)]:
+        monkeypatch.setattr(plans, name, fn)
+    monkeypatch.setattr(delete_plan, "_delete_plan", fake_delete)
     return calls
 
 
@@ -157,11 +164,11 @@ class StubRequest:
 
 def test_every_plan_route_scopes_by_the_session_user(recorded):
     session = FakeSession()
-    run(plan_routes.list_plans(1, session, 5))
-    get = run(plan_routes.get_plan(4, session, 5))
-    update = run(plan_routes.update_plan(4, StubRequest({"name": "n", "state": STATE}), session, 5))
-    delete = run(plan_routes.delete_plan(4, session, 5))
-    run(plan_routes.create_plan(
+    run(list_plans.list_plans(1, session, 5))
+    get = run(get_plan.get_plan(4, session, 5))
+    update = run(update_plan.update_plan(4, StubRequest({"name": "n", "state": STATE}), session, 5))
+    delete = run(delete_plan.delete_plan(4, session, 5))
+    run(create_plan.create_plan(
         StubRequest({"name": "n", "projectType": "cloud", "projectName": "P", "state": STATE}), session, 5
     ))
     assert recorded == [("list", 5), ("get", 5), ("update", 5), ("delete", 5), ("create", 5)]

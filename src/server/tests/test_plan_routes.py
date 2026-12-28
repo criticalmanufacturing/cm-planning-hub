@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-from app.db import get_session
+from app.core.db import get_session
 from app.main import app
 
 STATE = {"schema": "release-planner-features", "milestones": []}

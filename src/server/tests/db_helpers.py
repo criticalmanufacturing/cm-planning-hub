@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.db import ALEMBIC_INI
+from app.core.db import ALEMBIC_INI
 
 
 def alembic_config(url: str) -> Config:

@@ -7,12 +7,14 @@ from fastapi.testclient import TestClient
 from starlette.requests import Request
 
 from ado_fakes import FAKE_PAT, PROJECT_ID, PROJECT_NAME, FakeAdo, mock_http_client
-from app.api import ado_routes
-from app.api.ado_routes import get_ado_http_client
-from app.config import Settings, get_settings
+from app.api.features.ado import connect as connect_route
+from app.api.shared.ado import errors as ado_errors
+from app.api.shared import request_body
+from app.api.shared.ado.connection import get_ado_http_client
+from app.core.config import Settings, get_settings
 from app.main import app
-from app.services import ado_url
-from app.services.ado_client import PAT_REJECTED, UNEXPECTED_RESPONSE
+from app.core.ado import url as ado_url
+from app.core.ado.client import PAT_REJECTED, UNEXPECTED_RESPONSE
 
 ONPREM_HOST = "tfs-projects.cmf.criticalmanufacturing.com"
 CLOUD_URL = "https://dev.azure.com/contoso/Fabrikam%20Plant"
@@ -247,11 +249,11 @@ def _request(body: bytes) -> Request:
 
 
 def test_read_json_object_too_deeply_nested_body_is_empty():
-    assert asyncio.run(ado_routes._read_json_object(_request(b"[" * 5000 + b"]" * 5000))) == {}
+    assert asyncio.run(request_body._read_json_object(_request(b"[" * 5000 + b"]" * 5000))) == {}
 
 
 def test_errors_replaces_characters_that_cannot_be_encoded():
-    response = ado_routes._errors(["bad \ud800 text", "fine"])
+    response = ado_errors._errors(["bad \ud800 text", "fine"])
     assert response.status_code == 422
     assert json.loads(response.body) == {"errors": ["bad ? text", "fine"]}
 
@@ -271,7 +273,7 @@ def test_connect_non_encodable_input_is_a_contract_422_without_a_request(raw_url
 
     async def go():
         async with mock_http_client(fake) as http:
-            return await ado_routes.connect(_request(body), SETTINGS, http)
+            return await connect_route.connect(_request(body), SETTINGS, http)
 
     response = asyncio.run(go())
     assert response.status_code == 422
@@ -284,12 +286,12 @@ def test_connect_maps_escaped_unicode_and_recursion_errors_to_unexpected_respons
     async def broken_connect(client, project):
         raise exc
 
-    monkeypatch.setattr(ado_routes, "ado_connect", broken_connect)
+    monkeypatch.setattr(connect_route, "ado_connect", broken_connect)
     body = json.dumps(_body()).encode()
 
     async def go():
         async with mock_http_client(FakeAdo()) as http:
-            return await ado_routes.connect(_request(body), SETTINGS, http)
+            return await connect_route.connect(_request(body), SETTINGS, http)
 
     response = asyncio.run(go())
     assert response.status_code == 422

@@ -1,7 +1,7 @@
 import pytest
 
-from app.config import parse_allowed_hosts
-from app.services.ado_url import (
+from app.core.config import parse_allowed_hosts
+from app.core.ado.url import (
     CLOUD_SHAPE,
     HTTPS_REQUIRED,
     ONPREM_SHAPE,

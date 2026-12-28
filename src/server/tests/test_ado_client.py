@@ -6,9 +6,9 @@ import httpx
 import pytest
 
 from ado_fakes import FAKE_PAT, PROJECT_ID, PROJECT_NAME, FakeAdo, classification_nodes, error_response, mock_http_client
-from app.services.ado_backlog import MAX_TREE_DEPTH, connect, normalize_node_path
-from app.services.ado_client import PAT_REJECTED, UNEXPECTED_RESPONSE, AdoClient, AdoError, is_utf8_text
-from app.services.ado_url import parse_project_url
+from app.core.ado.backlog import MAX_TREE_DEPTH, connect, normalize_node_path
+from app.core.ado.client import PAT_REJECTED, UNEXPECTED_RESPONSE, AdoClient, AdoError, is_utf8_text
+from app.core.ado.url import parse_project_url
 
 BASE_URL = "https://dev.azure.com/contoso"
 EXPECTED_AUTH = "Basic " + base64.b64encode(f":{FAKE_PAT}".encode()).decode()

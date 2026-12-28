@@ -4,8 +4,8 @@ from typing import Any
 
 import pytest
 
-from app.services import plan_board
-from app.services.plan_board import (
+from app.mcp_server.shared.release_plan import board_validation as plan_board
+from app.mcp_server.shared.release_plan.board_validation import (
     ADO_SYSTEM,
     MS_COLORS,
     NO_EPIC_ID,
@@ -14,7 +14,7 @@ from app.services.plan_board import (
     board_json_schema,
     validate_board,
 )
-from app.services.plans import PLAN_STATE_MAX_BYTES, STATE_INVALID, STATE_INVALID_CHARS, STATE_TOO_LARGE
+from app.core.plans import PLAN_STATE_MAX_BYTES, STATE_INVALID, STATE_INVALID_CHARS, STATE_TOO_LARGE
 
 HOSTS = ["dev.azure.com", "*.visualstudio.com"]
 URL = "https://dev.azure.com/org/Proj"

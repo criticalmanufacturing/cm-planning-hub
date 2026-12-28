@@ -8,8 +8,16 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 
-from app.config import Settings
-from app.mcp_server import ado_tools, plan_tools
+from app.core.config import Settings
+from app.mcp_server.tools.ado import ado_fetch_backlog
+from app.mcp_server.tools.release_plan import (
+    create_release_plan,
+    get_release_plan,
+    get_release_plan_schema,
+    list_release_plans,
+    update_release_plan,
+    validate_release_plan,
+)
 
 MCP_PATH = "/api/mcp"
 # Request bodies are small now (the agent sends only its decisions), but the
@@ -39,8 +47,13 @@ def transport_security(settings: Settings) -> TransportSecuritySettings:
 def create_mcp_server() -> MCPServer:
     """A new server instance with the tools registered."""
     server = MCPServer("Planning Hub Release Plan", instructions=INSTRUCTIONS)
-    plan_tools.register(server)
-    ado_tools.register(server)
+    list_release_plans.register(server)
+    get_release_plan.register(server)
+    get_release_plan_schema.register(server)
+    validate_release_plan.register(server)
+    create_release_plan.register(server)
+    update_release_plan.register(server)
+    ado_fetch_backlog.register(server)
     return server
 
 

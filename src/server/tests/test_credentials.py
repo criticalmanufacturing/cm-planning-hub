@@ -3,16 +3,46 @@ canonical project URL, field validation and the per-user CRUD (scripted fake
 session; the PostgreSQL behaviour is covered by the `db` integration tests)."""
 import asyncio
 import logging
+from types import SimpleNamespace
 
 import pytest
 from cryptography.fernet import Fernet
 from sqlalchemy.exc import IntegrityError
 
-from app.config import Settings
-from app.models import AdoCredential
-from app.services import credentials
-from app.services.ado_url import AdoUrlError
+from app.core.config import Settings
+from app.core.models import AdoCredential
+from app.api.features.settings.create_credential import _create_credential
+from app.api.features.settings.delete_credential import _delete_credential
+from app.api.features.settings.schemas import AdoCredentialResponse
+from app.api.features.settings.update_credential import _update_credential, get_credential
+from app.api.shared.settings import credentials as shared_credentials
+from app.core import credentials as core_credentials
+from app.core.ado.url import AdoUrlError
 from fake_session import FakeSession
+
+# The names of the former credentials service, gathered from where they live now.
+credentials = SimpleNamespace(
+    CredentialsUnavailableError=core_credentials.CredentialsUnavailableError,
+    NAME_INVALID_CHARS=shared_credentials.NAME_INVALID_CHARS,
+    NAME_REQUIRED=shared_credentials.NAME_REQUIRED,
+    NAME_TOO_LONG=shared_credentials.NAME_TOO_LONG,
+    PAT_INVALID=shared_credentials.PAT_INVALID,
+    PAT_REQUIRED=shared_credentials.PAT_REQUIRED,
+    StoredPatUnreadableError=core_credentials.StoredPatUnreadableError,
+    URL_REQUIRED=shared_credentials.URL_REQUIRED,
+    canonical_project_url=shared_credentials.canonical_project_url,
+    create_credential=_create_credential,
+    credential_field_errors=shared_credentials.credential_field_errors,
+    decrypt_pat=core_credentials.decrypt_pat,
+    delete_credential=_delete_credential,
+    encrypt_pat=shared_credentials.encrypt_pat,
+    find_pat=core_credentials.find_pat,
+    get_credential=get_credential,
+    list_credentials=core_credentials.list_credentials,
+    pat_last4=shared_credentials.pat_last4,
+    to_response=lambda row, settings: shared_credentials.to_response(row, settings, AdoCredentialResponse),
+    update_credential=_update_credential,
+)
 
 KEY = Fernet.generate_key().decode()
 HOSTS = ("dev.azure.com", "*.visualstudio.com", "tfs.example.com")

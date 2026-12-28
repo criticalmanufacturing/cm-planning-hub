@@ -9,12 +9,14 @@ import pytest
 from cryptography.fernet import Fernet
 
 from ado_fakes import FAKE_PAT, FakeAdo, mock_http_client
-from app.api import ado_routes
-from app.config import Settings
-from app.schemas import AdoConnectRequest
-from app.services import credentials
-from app.services.ado_http import ado_client, request_pat, resolve_pat
-from app.services.ado_url import (
+from app.api.features.ado import connect as connect_route
+from app.core.config import Settings
+from app.api.features.ado.schemas import AdoConnectRequest
+from app.api.shared.ado.connection import resolve_pat
+from app.api.shared.settings.credentials import encrypt_pat
+from app.core import credentials
+from app.core.ado.http import ado_client, request_pat
+from app.core.ado.url import (
     PAT_OR_SAVED_REQUIRED,
     PAT_REQUIRED,
     AdoUrlError,
@@ -41,7 +43,7 @@ class StubRequest:
 
 
 def saved_token(pat: str = SAVED_PAT, settings: Settings = SETTINGS) -> str:
-    return credentials.encrypt_pat(settings, pat)
+    return encrypt_pat(settings, pat)
 
 
 def connect(data, session, user_id=1, settings=SETTINGS):
@@ -49,7 +51,7 @@ def connect(data, session, user_id=1, settings=SETTINGS):
 
     async def main():
         async with mock_http_client(fake) as http:
-            return await ado_routes.connect(StubRequest(data), settings, http, session, user_id)
+            return await connect_route.connect(StubRequest(data), settings, http, session, user_id)
 
     return asyncio.run(main()), fake
 

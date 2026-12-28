@@ -3,8 +3,8 @@ database, no tools yet): host allowlist, body limit and the test seam."""
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings
-from app.mcp_server import deps
+from app.core.config import Settings
+from app.mcp_server.shared import deps
 from app.mcp_server.server import MAX_REQUEST_BODY_BYTES, MCP_PATH, create_mcp_app, create_mcp_server, transport_security
 
 HEADERS = {"Accept": "application/json, text/event-stream"}

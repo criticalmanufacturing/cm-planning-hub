@@ -7,7 +7,7 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
-from app.config import get_settings
+from app.core.config import get_settings
 from app.main import app
 
 
@@ -30,7 +30,7 @@ def test_lifespan_fails_when_database_unreachable(env):
     env.setenv("DB_HOST", "127.0.0.1")
     env.setenv("DB_PORT", "1")
     env.setenv("DB_STARTUP_TIMEOUT_SECONDS", "0.2")
-    env.setattr("app.db.RETRY_DELAY_SECONDS", 0.05)
+    env.setattr("app.core.db.RETRY_DELAY_SECONDS", 0.05)
     with pytest.raises(Exception):
         with TestClient(app):
             pass
@@ -130,7 +130,7 @@ def test_mcp_requires_a_bearer_token_when_auth_is_enabled(env):
 
 
 def test_mcp_accepts_a_verified_bearer_token_when_auth_is_enabled(env):
-    from app.mcp_server import deps
+    from app.mcp_server.shared import deps
 
     class AcceptAll:
         async def verify(self, token):

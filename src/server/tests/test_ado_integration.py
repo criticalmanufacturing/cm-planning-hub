@@ -18,12 +18,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ado_fakes import FAKE_PAT, PROJECT_ID, PROJECT_NAME, FakeAdo, classification_nodes, work_item
-from app.api import ado_routes
-from app.api.ado_routes import get_ado_http_client
-from app.config import get_settings
+from app.core.ado import http as ado_http
+from app.api.shared.ado.connection import get_ado_http_client
+from app.core.config import get_settings
 from app.main import app
-from app.schemas import AdoBacklogResponse
-from app.services.ado_client import PAT_REJECTED
+from app.api.features.ado.backlog import AdoBacklogResponse
+from app.core.ado.client import PAT_REJECTED
 
 ONPREM_HOST = "tfs-projects.cmf.criticalmanufacturing.com"
 CLOUD_URL = "https://dev.azure.com/contoso/Fabrikam%20Plant"
@@ -71,7 +71,7 @@ def env_settings(monkeypatch):
 @pytest.fixture()
 def transport(monkeypatch, fake, env_settings):
     patch = TransportPatch(fake)
-    monkeypatch.setattr(ado_routes.httpx, "AsyncClient", patch)
+    monkeypatch.setattr(ado_http.httpx, "AsyncClient", patch)
     # Drop only the overrides other modules may leak; keep the autouse auth/session bypass.
     app.dependency_overrides.pop(get_ado_http_client, None)
     app.dependency_overrides.pop(get_settings, None)

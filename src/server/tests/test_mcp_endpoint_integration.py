@@ -5,10 +5,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ado_fakes import FAKE_PAT, PROJECT_NAME, FakeAdo, mock_http_client, work_item
-from app.api.ado_routes import get_ado_http_client
-from app.config import Settings, get_settings
+from app.api.shared.ado.connection import get_ado_http_client
+from app.core.config import Settings, get_settings
 from app.main import app
-from app.services.ado_backlog import truncate_description
+from app.core.ado.backlog import truncate_description
 
 HEADERS = {"Accept": "application/json, text/event-stream"}
 

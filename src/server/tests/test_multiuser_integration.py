@@ -20,12 +20,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from ado_fakes import PROJECT_NAME, FakeAdo, mock_http_client, synthetic_sprint_history
-from app.api.ado_routes import get_ado_http_client
-from app.api.auth_routes import get_oidc_client
-from app.config import get_settings
-from app.db import get_session
+from app.api.shared.ado.connection import get_ado_http_client
+from app.api.shared.auth.oidc import get_oidc_client
+from app.core.config import get_settings
+from app.core.db import get_session
 from app.main import create_app
-from app.mcp_server.deps import override_providers
+from app.mcp_server.shared.deps import override_providers
 from db_helpers import run_sql
 from mcp_helpers import db_provider
 from test_auth_routes import CLAIMS, FakeOidc

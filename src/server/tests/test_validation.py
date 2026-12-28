@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.validation import has_sprint_history_items, validate_parameters
+from app.api.features.monte_carlo.validate import has_sprint_history_items, validate_parameters
 
 FILE_REQUIRED = "A Sprint History Excel file is required."
 
@@ -26,7 +26,7 @@ def _form(**overrides):
         ({"sprint_history_items": ""}, False),
         ({"sprint_history_items": "  \n "}, False),
         ({"sprint_history_items": "[]"}, True),
-        ({"sprint_history_items": "not json"}, True),  # content is checked by data_processing
+        ({"sprint_history_items": "not json"}, True),  # content is checked by parse_sprint_history_items
     ],
 )
 def test_has_sprint_history_items(form, expected):

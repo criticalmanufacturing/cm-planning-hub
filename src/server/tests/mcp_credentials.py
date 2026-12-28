@@ -9,10 +9,13 @@ from unittest import mock
 
 from cryptography.fernet import Fernet
 
-from app.config import Settings
-from app.mcp_server import deps, projects
-from app.models import AdoCredential
-from app.services import credentials
+from app.core.config import Settings
+from app.mcp_server.shared import deps
+from app.mcp_server.shared import saved_projects as projects
+from app.core.models import AdoCredential
+from app.api.shared.settings.credentials import encrypt_pat
+from app.core import credentials
+from app.mcp_server.tools.release_plan import update_release_plan
 
 KEY = Fernet.generate_key().decode()
 
@@ -27,7 +30,7 @@ def saved_projects(
     keyed = dataclasses.replace(settings, pat_encryption_key=KEY)
     rows = [
         AdoCredential(
-            id=i, user_id=1, project_name=name, project_url=url, pat_encrypted=credentials.encrypt_pat(keyed, pat)
+            id=i, user_id=1, project_name=name, project_url=url, pat_encrypted=encrypt_pat(keyed, pat)
         )
         for i, (name, url, pat) in enumerate(entries, start=1)
     ]
@@ -41,10 +44,11 @@ def saved_projects(
         return None if row is None else credentials.decrypt_pat(settings_, row.pat_encrypted)
 
     with (
-        mock.patch.object(credentials, "list_credentials", list_credentials),
         mock.patch.object(projects, "list_credentials", list_credentials),
-        mock.patch.object(projects, "find_pat", find_pat),
+        mock.patch.object(update_release_plan, "list_credentials", list_credentials),
+        mock.patch.object(update_release_plan, "find_pat", find_pat),
         mock.patch.object(projects, "get_settings", lambda: keyed),
+        mock.patch.object(update_release_plan, "get_settings", lambda: keyed),
         deps.bind_user(user),
     ):
         yield
