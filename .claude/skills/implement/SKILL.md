@@ -1,7 +1,7 @@
 ---
 name: implement
 description: Implement a plan from plans/ as written, or a small change described in free text, using the developer and QA subagents
-argument-hint: <plans/name.md> [phases or tasks] | <description of a small change>
+argument-hint: <plans/feature> [phases or tasks] | <description of a small change>
 disable-model-invocation: true
 ---
 
@@ -20,17 +20,21 @@ request.
 in `plans/` and stop.
 
 **A plan:** the input starts with a path, a name ending in `.md`, or the name of
-a file in `plans/` (`plans/name.md`, `@plans/name.md`, `name.md` or `name`).
+a folder or file in `plans/` (`plans/name`, `@plans/name/plan.md`,
+`plans/name.md` or `name`).
 
-- It must be an existing `.md` file under `plans/`. If it isn't, change
-  nothing: say what is wrong, list the files in `plans/` and stop. Don't guess
-  the plan or treat the path as a description.
+- A folder `plans/<name>/` means its `plan.md`, with the requirements in the
+  `spec.md` beside it. A single `.md` file under `plans/` is an older plan.
+- It must resolve to an existing plan. If it doesn't (including a folder
+  without `plan.md`), change nothing: say what is wrong, list the plans in
+  `plans/` and stop. Don't guess the plan or treat the path as a description.
 - Anything after it is the scope: the phases or tasks to implement. Without a
   scope, implement every phase and task that isn't done yet, in the plan's
   order. If the scope names something that isn't in the plan, stop and list the
   plan's phases.
-- Read the whole plan, including its decisions, API contract, "For Future
-  Agents" section and the Phase Summaries of finished phases.
+- Read the whole plan and its `spec.md`, if any, including their decisions,
+  API contract, "For Future Agents" section and the Phase Summaries of finished
+  phases.
 - Skip phases marked `Complete` and tasks already checked. If nothing is left in
   scope, say so and stop.
 - If the scope depends on an earlier phase that isn't complete, stop and tell
@@ -135,7 +139,7 @@ python3 -m pytest src/server -q
 ## 4. Finish
 
 When every phase of a plan is complete, fill in its **Final Recap** and
-**Deployment Plan**.
+**Deployment Plan**, if it has those sections (older plans do).
 
 Report, per phase or for the single change: agents used, files changed, tests
 added (unit vs. integration/e2e), verification results, Develop ↔ QA cycles,
