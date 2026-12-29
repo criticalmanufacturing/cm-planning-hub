@@ -41,7 +41,7 @@ export function HelpModal({ open, onClose }: { open: boolean; onClose: () => voi
             </p>
             <ol className="list-decimal list-inside mt-2 space-y-1">
               <li><strong>Data Input</strong> &ndash; load your sprint history (Azure DevOps or an Excel file) and set simulation parameters.</li>
-              <li><strong>Data Validation</strong> &ndash; review the sprint summary built from your sprint history (can be skipped).</li>
+              <li><strong>Data Validation</strong> &ndash; review the sprint summary built from your sprint history and choose which sprints are sampled (can be skipped).</li>
               <li><strong>Simulation Execution</strong> &ndash; view the forecast results and confidence levels.</li>
             </ol>
             <p className="mt-2">
@@ -123,6 +123,7 @@ export function HelpModal({ open, onClose }: { open: boolean; onClose: () => voi
             <h3 className="text-base font-semibold text-fg mb-2">Tips</h3>
             <ul className="list-disc list-inside space-y-1">
               <li>Use "Exclude Latest Sprints from Sampling" to leave out in-progress or partial sprints from the random sampling pool.</li>
+              <li>On Data Validation, untick any sprint that isn't representative (holidays, an incident, an outlier) to leave it out, or use "Select all" and "Clear". Your selection is kept until you load a data source again, and is ignored when validation is skipped.</li>
               <li>"Team Capacity Factor" scales historical Items Resolved and Story Points to model capacity changes (e.g. 1.2 for 20% more capacity).</li>
               <li>Hover the <span className="inline-block align-middle">&#9432;</span> icons next to each field for a quick description.</li>
             </ul>

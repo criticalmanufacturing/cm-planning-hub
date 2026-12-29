@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { DataSource, SimulateResponse, ValidateResponse } from "./lib/monteCarlo/types";
 
 // In-memory only (no storage): replaces the legacy hidden-field JSON blob.
@@ -17,6 +17,9 @@ interface ForecastState {
   setValidation: (value: ValidateResponse | null) => void;
   execution: Execution | null;
   setExecution: (value: Execution | null) => void;
+  /** Names of the sprints unchecked by hand on Data Validation. Lasts as long as the data source: `setDataSource` clears it. */
+  excludedSprints: string[];
+  setExcludedSprints: (value: string[]) => void;
 }
 
 const ForecastContext = createContext<ForecastState | null>(null);
@@ -26,18 +29,34 @@ export function ForecastProvider({
   initialDataSource = null,
   initialValidation = null,
   initialExecution = null,
+  initialExcludedSprints = [],
 }: {
   children: ReactNode;
   initialDataSource?: DataSource | null;
   initialValidation?: ValidateResponse | null;
   initialExecution?: Execution | null;
+  initialExcludedSprints?: string[];
 }) {
-  const [dataSource, setDataSource] = useState(initialDataSource);
+  const [dataSource, setDataSourceState] = useState(initialDataSource);
   const [validation, setValidation] = useState(initialValidation);
   const [execution, setExecution] = useState(initialExecution);
+  const [excludedSprints, setExcludedSprints] = useState(initialExcludedSprints);
+  const setDataSource = useCallback((next: DataSource | null) => {
+    setDataSourceState(next);
+    setExcludedSprints([]);
+  }, []);
   const value = useMemo(
-    () => ({ dataSource, setDataSource, validation, setValidation, execution, setExecution }),
-    [dataSource, validation, execution],
+    () => ({
+      dataSource,
+      setDataSource,
+      validation,
+      setValidation,
+      execution,
+      setExecution,
+      excludedSprints,
+      setExcludedSprints,
+    }),
+    [dataSource, setDataSource, validation, execution, excludedSprints],
   );
   return <ForecastContext.Provider value={value}>{children}</ForecastContext.Provider>;
 }

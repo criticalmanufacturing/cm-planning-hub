@@ -30,7 +30,7 @@ export function ProbeLayout() {
 
 /** Renders `element` at `path` (a route pattern; `initialEntry` is the URL to open, default `path`) with stub pages for the other routes, so a
  * navigation shows up as `location` changing. Uses a memory *data* router, so `useBlocker` works. The Monte Carlo store starts
- * from `dataSource` / `validation` / `execution` (default none). The Release Plan store starts
+ * from `dataSource` / `validation` / `execution` / `excludedSprints` (default none). The Release Plan store starts
  * from `initialPlan` (default none) saved as `initialPlanId` (default none). The settings store starts empty and unfetched, or loaded with `initialCredentials`. The auth store starts signed in as
  * `TEST_USER`; pass `initialUser: null` for an anonymous visitor (no `/api/auth/me` request is made). */
 export function renderAt(
@@ -40,6 +40,7 @@ export function renderAt(
     dataSource = null,
     validation = null,
     execution = null,
+    excludedSprints,
     routes = {},
     initialPlan = null,
     initialPlanId = null,
@@ -50,6 +51,7 @@ export function renderAt(
     dataSource?: DataSource | null;
     validation?: ValidateResponse | null;
     execution?: Execution | null;
+    excludedSprints?: string[];
     routes?: Record<string, ReactElement>;
     initialPlan?: ReleasePlan | null;
     initialPlanId?: number | null;
@@ -76,7 +78,7 @@ export function renderAt(
     <ToastProvider>
       <AuthProvider initialUser={initialUser}>
         <SettingsProvider initialItems={initialCredentials}>
-          <ForecastProvider initialDataSource={dataSource} initialValidation={validation} initialExecution={execution}>
+          <ForecastProvider initialDataSource={dataSource} initialValidation={validation} initialExecution={execution} initialExcludedSprints={excludedSprints}>
             <ReleasePlanProvider initialPlan={initialPlan} initialPlanId={initialPlanId}>
               <RouterProvider router={router} />
             </ReleasePlanProvider>
