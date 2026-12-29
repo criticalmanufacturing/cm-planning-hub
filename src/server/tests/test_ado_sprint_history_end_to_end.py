@@ -14,6 +14,7 @@ No real network call is ever made.
 """
 
 import base64
+import io
 import json
 import logging
 import time
@@ -318,3 +319,86 @@ def test_validate_and_simulate_stay_within_the_performance_budget(client):
     elapsed = time.perf_counter() - start
     assert response.status_code == 200
     assert elapsed < 5.0, f"/api/simulate took {elapsed:.2f}s for 5000 simulations (limit 5s)"
+
+
+# --- sprints of different branches (plans/monte-carlo-multiple-iteration-paths, R4) --
+
+BRANCH_1 = "Release 1\\Sprint 1"
+BRANCH_2 = "Release 2\\Sprint 1"
+# Iteration (relative to the project, "" = root) -> (resolved items, day resolved).
+BRANCHES = {BRANCH_1: (5, "2026-01-09"), BRANCH_2: (20, "2026-01-23"), "": (1, "2026-01-30")}
+
+
+def _branch_work_items() -> list[dict]:
+    items = []
+    for iteration, (count, day) in BRANCHES.items():
+        for _ in range(count):
+            items.append(
+                work_item(
+                    len(items) + 1, "User Story", "Story", "", state="Done", iteration=iteration, project=PROJECT,
+                    extra={RESOLVED_DATE: f"{day}T10:00:00Z", STORY_POINTS: 2.0},
+                )
+            )
+    return items
+
+
+def test_same_sprint_name_in_two_branches_stays_apart_through_validate_exclude_simulate(client, fake):
+    fake.work_items = _branch_work_items()
+    history = _load_history(client)
+
+    validated = _validate_items(client, history["workItems"], target_value="10", exclude_latest_sprints="0")
+
+    assert validated.status_code == 200, validated.text
+    body = validated.json()
+    by_sprint = {record["Sprint"]: record for record in body["summary"]}
+    assert set(by_sprint) == {BRANCH_1, BRANCH_2, PROJECT}  # S16, S17: the root is named after the project
+    assert {name: row["Items Resolved"] for name, row in by_sprint.items()} == {BRANCH_1: 5, BRANCH_2: 20, PROJECT: 1}
+    assert {name: row["Story Points"] for name, row in by_sprint.items()} == {BRANCH_1: 10, BRANCH_2: 40, PROJECT: 2}
+
+    # Exclude by name as the client does; only BRANCH_1 (5 items a sprint) is left, so 10 items take 2 sprints.
+    for row in body["summary"]:
+        row["In Sampling Pool"] = row["Sprint"] == BRANCH_1
+    simulated = client.post("/api/simulate", json=body)
+
+    assert simulated.status_code == 200, simulated.text
+    assert [row["sprints"] for row in simulated.json()["rows"]] == [2, 2, 2, 2]
+
+
+def _upload_excel(client: TestClient, work_items: list[dict], **overrides) -> httpx.Response:
+    """The same work as an Excel extract (full Iteration Paths, project segment included)."""
+    frame = pd.DataFrame(
+        {
+            "State": [item["state"] for item in work_items],
+            "Iteration Path": [item["iterationPath"] for item in work_items],
+            "Resolved Date": pd.to_datetime([item["resolvedDate"] for item in work_items], utc=True).tz_localize(None),
+            "Story Points": [item["storyPoints"] for item in work_items],
+        }
+    )
+    workbook = io.BytesIO()
+    frame.to_excel(workbook, index=False)
+    return client.post(
+        "/api/validate", data=_form(**overrides), files={"sprint_history_file": ("history.xlsx", workbook.getvalue())}
+    )
+
+
+def test_excel_upload_names_and_excludes_sprints_like_the_ado_path(client, fake):
+    fake.work_items = _branch_work_items()
+    history = _load_history(client)
+    overrides = {"target_value": "10", "exclude_latest_sprints": "1"}
+
+    excel = _upload_excel(client, history["workItems"], **overrides)
+
+    assert excel.status_code == 200, excel.text
+    body = excel.json()
+    assert body == _validate_items(client, history["workItems"], **overrides).json()
+    rows = {r["Sprint"]: (r["Items Resolved"], r["Story Points"], r["In Sampling Pool"]) for r in body["summary"]}
+    # S19; the project root is the newest sprint, so "exclude latest 1" drops it.
+    assert rows == {BRANCH_1: (5, 10, True), BRANCH_2: (20, 40, True), PROJECT: (1, 2, False)}
+
+    # Exclude BRANCH_2 by name: only BRANCH_1 (5 items a sprint) is sampled, so 10 items take 2 sprints.
+    for row in body["summary"]:
+        row["In Sampling Pool"] = row["Sprint"] == BRANCH_1
+    simulated = client.post("/api/simulate", json=body)
+
+    assert simulated.status_code == 200, simulated.text
+    assert [row["sprints"] for row in simulated.json()["rows"]] == [2, 2, 2, 2]

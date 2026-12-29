@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { MonteCarloLayout } from "../../components/monteCarlo/MonteCarloLayout";
+import { SprintName } from "../../components/monteCarlo/SprintName";
 import { errorMessages, useToast } from "../../components/Toast";
 import { MONTE_CARLO_ROUTES } from "../../lib/monteCarlo/routes";
 import { runSimulation } from "../../lib/monteCarlo/runSimulation";
@@ -96,7 +97,9 @@ export function ConfirmPage() {
                     className="accent-[color:var(--cm-light-blue)]"
                   />
                 </td>
-                <td className="px-4 py-2">{row.Sprint}</td>
+                <td className="px-4 py-2">
+                  <SprintName name={row.Sprint} />
+                </td>
                 <td className="px-4 py-2">{row["Items Resolved"]}</td>
                 <td className="px-4 py-2">{row["Story Points"]}</td>
                 <td className="px-4 py-2">{row["Last Resolved Date"]}</td>

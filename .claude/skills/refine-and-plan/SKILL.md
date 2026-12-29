@@ -2,6 +2,7 @@
 name: refine-and-plan
 description: Use when a new or changed feature needs its requirements refined and an implementation plan written, starting from a description or a GitHub issue ("issue 12", "read the description of issue 12"). Writes plans/<feature>/spec.md (functional requirements) and plan.md (phased, resumable plan), and updates them when the folder already exists. Use when the user wants to refine a feature, create, design or update a plan, or mentions "refine and plan".
 argument-hint: <description of the feature> | issue <number>
+disable-model-invocation: true
 ---
 
 # Refine and Plan

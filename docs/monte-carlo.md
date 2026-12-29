@@ -38,6 +38,11 @@ showing items resolved, story points, last resolved date, a recency rank, and
 whether that sprint is included in the simulation's sampling pool. The user
 reviews this summary and confirms before running the simulation.
 
+For both data sources, each distinct Iteration path is one sprint, named after
+the path without its first (project) part, e.g. `Release 1\Sprint 1`. Sprints
+with the same name in different branches stay apart. A path with a single part,
+such as work directly on the project's root iteration, is kept whole.
+
 Every sprint has a checkbox: checked sprints are sampled. Untick any sprint
 that isn't representative (holidays, an incident, low capacity, an outlier).
 
@@ -72,7 +77,7 @@ The uploaded file must contain one worksheet with these columns:
 | Column Name        | Data Type | Mandatory | Notes                                                                                                   |
 | ------------------ | --------- | --------- | ------------------------------------------------------------------------------------------------------- |
 | **State**          | String    | **Yes**   | Only rows where State is `Resolved`, `Done`, or `Closed` (case-sensitive) count toward a sprint         |
-| **Iteration Path** | String    | **Yes**   | The sprint is derived from the last segment after `\`, e.g. `Project\Release 1\Sprint 12` → `Sprint 12` |
+| **Iteration Path** | String    | **Yes**   | The sprint is the path without its first part, e.g. `Project\Release 1\Sprint 12` → `Release 1\Sprint 12` |
 | **Resolved Date**  | Date      | **Yes**   | Used to determine each sprint's most recent completion date and recency rank. Format: `MM/dd/yyyy [hh:mm]` (time optional), e.g. `03/27/2025 14:30` |
 | **Story Points**   | Numeric   | **Yes**   | Defaults to 0 for rows where it's missing                                                               |
 
