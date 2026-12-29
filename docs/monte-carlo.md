@@ -33,16 +33,30 @@ The user then must fill in the simulation parameters:
 ## 2. Data Validation (optional)
 
 Unless skipped, the app validates the uploaded file and parameters, then
-summarizes the historical data it parsed — one row per sprint, showing
-items resolved, story points, last resolved date, a recency rank, and
+summarizes the historical data it parsed — one row per sprint, newest first,
+showing items resolved, story points, last resolved date, a recency rank, and
 whether that sprint is included in the simulation's sampling pool. The user
 reviews this summary and confirms before running the simulation.
+
+Every sprint has a checkbox: checked sprints are sampled. Untick any sprint
+that isn't representative (holidays, an incident, low capacity, an outlier).
+
+- **Select all** checks every sprint again and **Clear** unchecks them all.
+- Sprints left out by "Exclude Latest Sprints from Sampling" are unchecked and
+  locked; lower that number to include them.
+- The step shows how many sprints will be sampled. With none left, the
+  simulation can't be run.
+- The selection is kept while the same data source is loaded, so you can change
+  parameters and compare forecasts. Loading a source or file (even the same
+  one) clears it, as does reloading the page.
+- With "Skip Historical Sprint Validation" ticked the selection is ignored
+  (only the latest-sprints setting applies), but it is not lost.
 
 ## 3. Simulation Execution
 
 The app runs the requested number of simulations, each one randomly
 sampling from the historical sprint data (respecting the sampling-pool
-exclusions from step 2) until the target is reached or a 50-sprint window
+exclusions from steps 1 and 2) until the target is reached or a 50-sprint window
 is exceeded. Each sampled Items Resolved / Story Points value is scaled by
 the Team Capacity Factor before being compared against the target, so a
 factor above 1.0 reaches the target in fewer sprints than the raw

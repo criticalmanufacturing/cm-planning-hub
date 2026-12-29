@@ -365,7 +365,7 @@ To add a tool, add an entry to `src/lib/tools.ts` and its routes to
 | --- | --- | --- |
 | `authStore.tsx` | Signed-in user; drives the route guard. | Session cookie (server) |
 | `settingsStore.tsx` | Saved Azure DevOps projects, without PATs. | Server |
-| `monteCarloStore.tsx` | Data source, sprint summary and results. | Memory only; a reload restarts the wizard |
+| `monteCarloStore.tsx` | Data source, sprint summary, sprints excluded from sampling and results. | Memory only; a reload restarts the wizard |
 | `releasePlanStore.tsx` | The open board and its id. | Server |
 | `themeStore.ts` | Light or dark theme. | localStorage |
 

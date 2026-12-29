@@ -25,6 +25,31 @@ describe("monteCarloStore", () => {
     expect(result.current.dataSource).toEqual(adoSource);
   });
 
+  it("stores the excluded sprints and clears them on every new data source", () => {
+    const { result } = renderHook(() => useForecast(), { wrapper: ForecastProvider });
+    expect(result.current.excludedSprints).toEqual([]);
+    const source = excelSource("history.xlsx");
+    act(() => result.current.setDataSource(source));
+
+    act(() => result.current.setExcludedSprints(["Sprint 1"]));
+    expect(result.current.excludedSprints).toEqual(["Sprint 1"]);
+
+    act(() => result.current.setDataSource(source)); // the same source again
+    expect(result.current.excludedSprints).toEqual([]);
+  });
+
+  it("keeps the excluded sprints when validation or results change, from initialExcludedSprints", () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ForecastProvider initialExcludedSprints={["Sprint 1"]}>{children}</ForecastProvider>
+    );
+    const { result } = renderHook(() => useForecast(), { wrapper });
+    act(() => {
+      result.current.setValidation(null);
+      result.current.setExecution(null);
+    });
+    expect(result.current.excludedSprints).toEqual(["Sprint 1"]);
+  });
+
   it("throws outside a ForecastProvider", () => {
     vi.spyOn(console, "error").mockImplementation(() => {}); // React logs the render error
     const swallow = (event: ErrorEvent) => event.preventDefault(); // jsdom reports the render error on window
