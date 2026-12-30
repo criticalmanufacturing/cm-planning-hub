@@ -10,8 +10,8 @@ to pick all of them in one load.
 
 - **Changed:** the "Load from Azure DevOps" modal selects one Iteration path →
   up to 20, shown in a "Selected paths" list beside the Iteration path tree.
-- **New:** paths are added with an "Add" button and removed one by one or with
-  "Remove all".
+- **New:** paths are added with an "Add" button ("+" icon, beside the search
+  field) and removed one by one (bin icon) or with "Remove all".
 - **New:** a selected path without resolved work is reported as a warning.
 - **Changed:** sprints (Azure DevOps and Excel) are grouped by the last part of
   the Iteration path → by the full path, shown without the project name.

@@ -127,7 +127,7 @@ describe("AdoSprintHistoryModal", () => {
     expect(screen.queryByRole("tree", { name: "Area path" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Path type" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Area path" })).not.toBeInTheDocument();
-    expect(screen.getByTestId("ado-selected-path")).toHaveTextContent("Highlight an Iteration path and press Add (child paths are included).");
+    expect(screen.getByTestId("ado-selected-path")).toHaveTextContent("Highlight an Iteration path and press + (child paths are included).");
     expect(screen.getByRole("group", { name: "Selected paths" })).toHaveTextContent("No paths added yet.");
     expect(screen.getByLabelText("Search Iteration path")).toBeInTheDocument();
   });
@@ -253,6 +253,37 @@ describe("AdoSprintHistoryModal", () => {
     renderModal();
     await connectAndExpand(user);
     expect(submitButton()).toBeDisabled();
+  });
+
+  it("shows 'Add' and 'Remove' as named icon buttons with tooltips, 'Add' on the search field's line", async () => {
+    const user = userEvent.setup();
+    mockFetch();
+    renderModal();
+    await connectAndExpand(user);
+    expect(addButton()).toHaveAttribute("title", "Add");
+    expect(addButton()).toHaveTextContent("");
+    expect(addButton().querySelector("svg")).not.toBeNull();
+    expect(addButton().parentElement).toContainElement(screen.getByRole("searchbox"));
+    await addPath(user, /^Phase 1/);
+    const remove = screen.getByRole("button", { name: "Remove Proj\\Phase 1" });
+    expect(remove).toHaveAttribute("title", "Remove Proj\\Phase 1");
+    expect(remove).toHaveTextContent("");
+    expect(remove.querySelector("svg")).not.toBeNull();
+    expect(removeAllButton()).toHaveTextContent("Remove all");
+  });
+
+  it("adds and removes paths with the keyboard", async () => {
+    const user = userEvent.setup();
+    mockFetch();
+    renderModal();
+    await connectAndExpand(user);
+    await user.click(treeItem(/^Phase 1/));
+    addButton().focus();
+    await user.keyboard("{Enter}");
+    expect(selectedPaths()).toEqual(["Proj\\Phase 1"]);
+    screen.getByRole("button", { name: "Remove Proj\\Phase 1" }).focus();
+    await user.keyboard(" ");
+    expect(selectedPaths()).toEqual([]);
   });
 
   it("'Add' is disabled without a highlighted path or when it is already listed", async () => {

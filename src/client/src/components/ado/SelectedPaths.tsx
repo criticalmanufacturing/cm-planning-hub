@@ -1,4 +1,5 @@
 import { useId, type MouseEvent } from "react";
+import { TrashIcon } from "../icons/TrashIcon";
 
 /**
  * The "Selected paths" list of a multi-path {@link AdoConnectModal}: a count, a
@@ -53,8 +54,8 @@ export function SelectedPaths({
           {paths.map((path) => (
             <li key={path} className="flex items-center justify-between gap-2 border-b border-line px-2 py-1 last:border-b-0">
               <span className="min-w-0 break-all text-fg-soft">{path}</span>
-              <button type="button" aria-label={`Remove ${path}`} disabled={disabled} onClick={(event) => remove(event, path)} className={buttonClass}>
-                Remove
+              <button type="button" aria-label={`Remove ${path}`} disabled={disabled} onClick={(event) => remove(event, path)} title={`Remove ${path}`} className={buttonClass}>
+                <TrashIcon className="h-4 w-4" />
               </button>
             </li>
           ))}

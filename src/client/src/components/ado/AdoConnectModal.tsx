@@ -4,6 +4,7 @@ import { loadAdoConnection, saveAdoConnection } from "../../lib/ado/connectionSt
 import type { AdoConnectResponse, AdoConnection, AdoScopeType, AdoScopedRequest, AdoSource } from "../../lib/ado/types";
 import { PROJECT_REQUIRED, sourceOf } from "../../lib/ado/url";
 import { useSettings } from "../../settingsStore";
+import { PlusIcon } from "../icons/PlusIcon";
 import { errorMessages } from "../Toast";
 import { useDialog } from "../useDialog";
 import { PathTree } from "./PathTree";
@@ -95,8 +96,8 @@ const requestErrors = (messages: string[]): FormErrors => ({ messages, fields: n
  * Connect) is validated before `load`. Errors show inline (invalid fields point
  * at them with `aria-invalid` / `aria-describedby`; request errors add a hint
  * to edit the project in Settings) and the modal stays open. With `multiPath`,
- * the tree only highlights a path: "Add" appends it to a "Selected paths" list
- * beside the tree, and the submit button needs a non-empty list.
+ * the tree only highlights a path: the "Add" (+) button beside the search box
+ * appends it to a "Selected paths" list next to the tree, and the submit button needs a non-empty list.
  */
 export function AdoConnectModal<T>({ open, ...props }: AdoConnectModalProps<T>) {
   return open ? <AdoConnectDialog {...props} /> : null;
@@ -398,6 +399,25 @@ function AdoConnectDialog<T>({
                     selectedPath={scopePath}
                     onSelect={setScopePath}
                     disabled={busy !== null}
+                    searchAction={
+                      multiPath && (
+                        <button
+                          type="button"
+                          aria-label="Add"
+                          title="Add"
+                          disabled={!canAdd}
+                          onClick={() => {
+                            if (scopePath !== null) {
+                              focusTree();
+                              setPaths([...paths, scopePath]);
+                            }
+                          }}
+                          className={`${secondaryButton} flex shrink-0 items-center disabled:cursor-not-allowed disabled:opacity-60`}
+                        >
+                          <PlusIcon />
+                        </button>
+                      )
+                    }
                   />
                   <p className="break-all text-fg-subtle" data-testid="ado-selected-path">
                     {scopePath !== null ? (
@@ -405,26 +425,11 @@ function AdoConnectDialog<T>({
                         {multiPath ? "Highlighted" : "Selected"}: <span className="font-medium text-fg-soft">{scopePath}</span>
                       </>
                     ) : multiPath ? (
-                      `Highlight an ${scopeLabel.replace(" path", "")} path and press Add (child paths are included).`
+                      `Highlight an ${scopeLabel.replace(" path", "")} path and press + (child paths are included).`
                     ) : (
                       `Select an ${scopeLabel.replace(" path", "")} path (child paths are included).`
                     )}
                   </p>
-                  {multiPath && (
-                    <button
-                      type="button"
-                      disabled={!canAdd}
-                      onClick={() => {
-                        if (scopePath !== null) {
-                          focusTree();
-                          setPaths([...paths, scopePath]);
-                        }
-                      }}
-                      className={`${secondaryButton} disabled:cursor-not-allowed disabled:opacity-60`}
-                    >
-                      Add
-                    </button>
-                  )}
                 </div>
                 {multiPath && <SelectedPaths paths={paths} max={multiPath.max} disabled={busy !== null} onChange={setPaths} onEmptied={focusTree} />}
               </div>

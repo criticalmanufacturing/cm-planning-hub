@@ -19,8 +19,8 @@ Initially the user selects the data source: an Excel file containing an extract 
 
 When loading from Azure DevOps, pick a project and press **Connect**, then build
 the **Selected paths** list: highlight an Iteration path in the tree and press
-**Add**. You can add up to 20 paths, remove them one by one or with **Remove
-all**, and then press **Load sprint history**.
+**+** (Add) beside the search field. You can add up to 20 paths, remove them one
+by one with the bin icon or all at once with **Remove all**, and then press **Load sprint history**.
 
 - Child paths are included. Selecting a parent and one of its children is
   allowed; each work item is counted once.
