@@ -318,10 +318,10 @@ def _is_utf8(text: str) -> bool:
 
 
 def build_sprint_summary(df: pd.DataFrame, exclude_latest: int) -> pd.DataFrame:
+    """Total the completed work per sprint, named from "Iteration Path" (see
+    `_sprint_name`)."""
     completed = df[df["State"].isin(COMPLETED_STATES)].copy()
-    completed["Sprint"] = completed["Iteration Path"].apply(
-        lambda path: str(path).split("\\")[-1]
-    )
+    completed["Sprint"] = completed["Iteration Path"].apply(_sprint_name)
 
     grouped = completed.groupby("Sprint")
     summary = grouped["Story Points"].sum().reset_index()
@@ -333,6 +333,12 @@ def build_sprint_summary(df: pd.DataFrame, exclude_latest: int) -> pd.DataFrame:
     summary["In Sampling Pool"] = summary["Recency Rank"] > exclude_latest
 
     return summary[list(SUMMARY_COLUMNS)]
+
+
+def _sprint_name(iteration_path: object) -> str:
+    """Iteration path without its project segment, which keeps sprints of
+    different branches apart; a one-segment path stays whole."""
+    return str(iteration_path).split("\\", 1)[-1]
 
 
 def summary_to_records(summary: pd.DataFrame) -> list[dict]:

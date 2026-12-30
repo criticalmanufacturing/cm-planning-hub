@@ -237,3 +237,11 @@ Environment notes:
   vitest 4's peer deps from scratch; `npm ci` with npm 10 is fine).
 - The root `.gitignore` ignores `lib/`; `src/client/.gitignore` re-includes
   `src/lib/`.
+
+## Source code comments
+
+In new or changed source code, don't reference documents or file names
+(specs, plans, `*.md` files) or requirement and scenario IDs (`R1`, `S1`, …).
+This covers comments, docstrings and test names: describe the behavior itself.
+Leave existing references as they are unless the user asks to remove them. When
+delegating to a subagent, state this rule in its prompt.

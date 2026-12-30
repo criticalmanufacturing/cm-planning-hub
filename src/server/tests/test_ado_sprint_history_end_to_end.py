@@ -14,6 +14,7 @@ No real network call is ever made.
 """
 
 import base64
+import io
 import json
 import logging
 import time
@@ -135,7 +136,7 @@ def client(monkeypatch, fake):
 
 
 def _history_body(**overrides) -> dict:
-    body = {"source": "cloud", "projectUrl": CLOUD_URL, "pat": FAKE_PAT, "iterationPath": PROJECT.lower()}
+    body = {"source": "cloud", "projectUrl": CLOUD_URL, "pat": FAKE_PAT, "iterationPaths": [PROJECT.lower()]}
     body.update(overrides)
     return body
 
@@ -184,7 +185,7 @@ def test_ado_history_validate_simulate_matches_the_excel_path(client, fake, monk
     assert [item["id"] for item in history["workItems"]] == fixture_ids
     assert {item["type"] for item in history["workItems"]} == {"User Story", "Bug"}
     assert {item["state"] for item in history["workItems"]} == {"Resolved"}
-    assert history["iterationPath"] == PROJECT
+    assert history["iterationPaths"] == [PROJECT]
     assert history["warnings"] == []
     assert history["project"]["name"] == PROJECT
 
@@ -233,16 +234,16 @@ def test_server_refilters_when_ado_returns_more_than_the_query_asked_for(fake, c
 
 
 def test_wiql_asks_only_for_user_stories_and_bugs_in_completed_states_under_the_path(client, fake):
-    _load_history(client, iterationPath=f"{PROJECT}\\sprint 07")
+    _load_history(client, iterationPaths=[f"{PROJECT}\\sprint 07"])
     (query,) = fake.wiql_queries()
     assert "[System.WorkItemType] IN ('User Story','Bug')" in query
     assert "[System.State] IN ('Resolved','Done','Closed')" in query
-    assert f"[System.IterationPath] UNDER '{PROJECT}\\Sprint 07'" in query
+    assert f"([System.IterationPath] UNDER '{PROJECT}\\Sprint 07')" in query
 
 
 def test_sub_path_selection_gives_one_sprint_and_simulates(client):
-    history = _load_history(client, iterationPath=f"{PROJECT}\\Sprint 07")
-    assert history["iterationPath"] == f"{PROJECT}\\Sprint 07"
+    history = _load_history(client, iterationPaths=[f"{PROJECT}\\Sprint 07"])
+    assert history["iterationPaths"] == [f"{PROJECT}\\Sprint 07"]
     assert {item["iterationPath"] for item in history["workItems"]} == {f"{PROJECT}\\Sprint 07"}
 
     validated = _validate_items(client, history["workItems"], exclude_latest_sprints="0")
@@ -256,7 +257,7 @@ def test_sub_path_selection_gives_one_sprint_and_simulates(client):
 
 
 def test_empty_sprint_path_is_a_422_and_never_reaches_validate(client):
-    response = client.post("/api/ado/sprint-history", json=_history_body(iterationPath=f"{PROJECT}\\Backlog"))
+    response = client.post("/api/ado/sprint-history", json=_history_body(iterationPaths=[f"{PROJECT}\\Backlog"]))
     assert response.status_code == 422
     assert response.json() == {"errors": [f"No resolved User Stories or Bugs were found under Iteration path: {PROJECT}\\Backlog."]}
 
@@ -318,3 +319,164 @@ def test_validate_and_simulate_stay_within_the_performance_budget(client):
     elapsed = time.perf_counter() - start
     assert response.status_code == 200
     assert elapsed < 5.0, f"/api/simulate took {elapsed:.2f}s for 5000 simulations (limit 5s)"
+
+
+# --- sprints of different branches --
+
+BRANCH_1 = "Release 1\\Sprint 1"
+BRANCH_2 = "Release 2\\Sprint 1"
+# Iteration (relative to the project, "" = root) -> (resolved items, day resolved).
+BRANCHES = {BRANCH_1: (5, "2026-01-09"), BRANCH_2: (20, "2026-01-23"), "": (1, "2026-01-30")}
+
+
+def _branch_work_items() -> list[dict]:
+    items = []
+    for iteration, (count, day) in BRANCHES.items():
+        for _ in range(count):
+            items.append(
+                work_item(
+                    len(items) + 1, "User Story", "Story", "", state="Done", iteration=iteration, project=PROJECT,
+                    extra={RESOLVED_DATE: f"{day}T10:00:00Z", STORY_POINTS: 2.0},
+                )
+            )
+    return items
+
+
+def test_same_sprint_name_in_two_branches_stays_apart_through_validate_exclude_simulate(client, fake):
+    fake.work_items = _branch_work_items()
+    history = _load_history(client)
+
+    validated = _validate_items(client, history["workItems"], target_value="10", exclude_latest_sprints="0")
+
+    assert validated.status_code == 200, validated.text
+    body = validated.json()
+    by_sprint = {record["Sprint"]: record for record in body["summary"]}
+    assert set(by_sprint) == {BRANCH_1, BRANCH_2, PROJECT}  # the root is named after the project
+    assert {name: row["Items Resolved"] for name, row in by_sprint.items()} == {BRANCH_1: 5, BRANCH_2: 20, PROJECT: 1}
+    assert {name: row["Story Points"] for name, row in by_sprint.items()} == {BRANCH_1: 10, BRANCH_2: 40, PROJECT: 2}
+
+    # Exclude by name as the client does; only BRANCH_1 (5 items a sprint) is left, so 10 items take 2 sprints.
+    for row in body["summary"]:
+        row["In Sampling Pool"] = row["Sprint"] == BRANCH_1
+    simulated = client.post("/api/simulate", json=body)
+
+    assert simulated.status_code == 200, simulated.text
+    assert [row["sprints"] for row in simulated.json()["rows"]] == [2, 2, 2, 2]
+
+
+def _upload_excel(client: TestClient, work_items: list[dict], **overrides) -> httpx.Response:
+    """The same work as an Excel extract (full Iteration Paths, project segment included)."""
+    frame = pd.DataFrame(
+        {
+            "State": [item["state"] for item in work_items],
+            "Iteration Path": [item["iterationPath"] for item in work_items],
+            "Resolved Date": pd.to_datetime([item["resolvedDate"] for item in work_items], utc=True).tz_localize(None),
+            "Story Points": [item["storyPoints"] for item in work_items],
+        }
+    )
+    workbook = io.BytesIO()
+    frame.to_excel(workbook, index=False)
+    return client.post(
+        "/api/validate", data=_form(**overrides), files={"sprint_history_file": ("history.xlsx", workbook.getvalue())}
+    )
+
+
+def test_excel_upload_names_and_excludes_sprints_like_the_ado_path(client, fake):
+    fake.work_items = _branch_work_items()
+    history = _load_history(client)
+    overrides = {"target_value": "10", "exclude_latest_sprints": "1"}
+
+    excel = _upload_excel(client, history["workItems"], **overrides)
+
+    assert excel.status_code == 200, excel.text
+    body = excel.json()
+    assert body == _validate_items(client, history["workItems"], **overrides).json()
+    rows = {r["Sprint"]: (r["Items Resolved"], r["Story Points"], r["In Sampling Pool"]) for r in body["summary"]}
+    # The project root is the newest sprint, so "exclude latest 1" drops it.
+    assert rows == {BRANCH_1: (5, 10, True), BRANCH_2: (20, 40, True), PROJECT: (1, 2, False)}
+
+    # Exclude BRANCH_2 by name: only BRANCH_1 (5 items a sprint) is sampled, so 10 items take 2 sprints.
+    for row in body["summary"]:
+        row["In Sampling Pool"] = row["Sprint"] == BRANCH_1
+    simulated = client.post("/api/simulate", json=body)
+
+    assert simulated.status_code == 200, simulated.text
+    assert [row["sprints"] for row in simulated.json()["rows"]] == [2, 2, 2, 2]
+
+
+# --- several Iteration paths ---
+
+
+def test_several_paths_load_one_history_that_matches_the_excel_upload_and_simulates(client, fake):
+    """Through the whole app: two branches, a parent plus one of its
+    children, a path repeated in another spelling and an empty path."""
+    fake.work_items = _branch_work_items()
+    fake.nodes = _branch_nodes()
+    requested = [
+        f"{PROJECT}\\Release 2\\Sprint 1",
+        f"  {PROJECT}\\release 1 ",
+        f"{PROJECT}\\Release 1\\Sprint 1",
+        f"{PROJECT}\\Backlog",
+        f"{PROJECT}\\RELEASE 2\\SPRINT 1",
+    ]
+
+    history = _load_history(client, iterationPaths=requested)
+
+    assert history["iterationPaths"] == [
+        f"{PROJECT}\\Release 2\\Sprint 1",
+        f"{PROJECT}\\Release 1",
+        f"{PROJECT}\\Release 1\\Sprint 1",
+        f"{PROJECT}\\Backlog",
+    ]
+    # The item on the project root is under none of the selected paths.
+    assert [item["id"] for item in history["workItems"]] == list(range(1, 26))
+    assert history["warnings"] == [f"No resolved User Stories or Bugs were found under Iteration path: {PROJECT}\\Backlog."]
+
+    overrides = {"target_value": "10", "exclude_latest_sprints": "0"}
+    validated = _validate_items(client, history["workItems"], **overrides)
+    assert validated.status_code == 200, validated.text
+    rows = {r["Sprint"]: r["Items Resolved"] for r in validated.json()["summary"]}
+    assert rows == {BRANCH_1: 5, BRANCH_2: 20}
+    assert validated.json() == _upload_excel(client, history["workItems"], **overrides).json()
+    assert client.post("/api/simulate", json=validated.json()).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "paths, message",
+    [
+        (
+            [f"{PROJECT}\\Release 1", f"{PROJECT}\\Gone", f"{PROJECT}\\Older"],
+            f"Unknown Iteration path: {PROJECT}\\Gone, {PROJECT}\\Older.",
+        ),
+        ([f"{PROJECT}\\Backlog"] * 21, "Choose at most 20 Iteration paths."),
+        ([], "Choose an Iteration path."),
+    ],
+)
+def test_several_paths_errors_are_the_contract_422_through_the_full_app(client, fake, paths, message):
+    """The path limit and unknown path errors as the client sees them."""
+    fake.work_items = _branch_work_items()
+    fake.nodes = _branch_nodes()
+    response = client.post("/api/ado/sprint-history", json=_history_body(iterationPaths=paths))
+    assert response.status_code == 422
+    assert response.json() == {"errors": [message]}
+    assert fake.wiql_queries() == []
+
+
+def _branch_nodes() -> dict:
+    """Iteration tree with `Release 1\\Sprint 1`, `Release 2\\Sprint 1` and an empty `Backlog`."""
+    iteration = f"\\{PROJECT}\\Iteration"
+
+    def node(node_id, name, parent, children=()):
+        path = f"{parent}\\{name}"
+        built = {"id": node_id, "name": name, "structureType": "iteration", "path": path}
+        if children:
+            built.update(hasChildren=True, children=[node(i, n, path) for i, n in children])
+        return built
+
+    nodes = _iteration_nodes()
+    nodes["value"][1]["children"] = [
+        node(10, "Release 1", iteration, [(11, "Sprint 1")]),
+        node(20, "Release 2", iteration, [(21, "Sprint 1")]),
+        node(30, "Backlog", iteration),
+    ]
+    return nodes

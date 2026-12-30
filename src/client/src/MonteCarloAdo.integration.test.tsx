@@ -102,7 +102,23 @@ async function loadFromAdo(user: ReturnType<typeof userEvent.setup>, pathName = 
   await user.click(within(dialog).getByRole("button", { name: "Connect" }));
   const tree = await within(dialog).findByRole("tree", { name: "Iteration path" }, FIND);
   await user.click(within(tree).getByRole("treeitem", { name: pathName }));
+  await user.click(within(dialog).getByRole("button", { name: "Add" }));
   await user.click(within(dialog).getByRole("button", { name: "Load sprint history" }));
+}
+
+/** /monte-carlo → ADO card → project → Connect → "Phase 1" expanded, so its sprints can be picked. */
+async function connectAndExpand(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(adoCard());
+  await user.selectOptions(within(adoDialog()).getByLabelText("Project"), "Proj");
+  await user.click(within(adoDialog()).getByRole("button", { name: "Connect" }));
+  const tree = await within(adoDialog()).findByRole("tree", { name: "Iteration path" }, FIND);
+  await user.click(within(tree).getByRole("treeitem", { name: /^Phase 1/ }));
+  await user.keyboard("{ArrowRight}");
+}
+
+async function addPath(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await user.click(within(within(adoDialog()).getByRole("tree")).getByRole("treeitem", { name }));
+  await user.click(within(adoDialog()).getByRole("button", { name: "Add" }));
 }
 
 async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>, { skip = false } = {}) {
@@ -151,7 +167,7 @@ describe("Monte Carlo – Load from Azure DevOps (full app)", () => {
 
     // The sprint-history request: connection + picked path, no PAT.
     const [historyInit] = callsTo(fetchMock, "/api/ado/sprint-history");
-    expect(JSON.parse(String(historyInit.body))).toEqual({ source: "cloud", projectUrl: URL_OK, iterationPath: "Proj\\Phase 1" });
+    expect(JSON.parse(String(historyInit.body))).toEqual({ source: "cloud", projectUrl: URL_OK, iterationPaths: ["Proj\\Phase 1"] });
 
     // Warnings become info toasts; the source card summarizes the load.
     expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain(WARNING);
@@ -300,7 +316,72 @@ describe("Monte Carlo – Load from Azure DevOps (full app)", () => {
     await user.click(screen.getByRole("button", { name: /Create from Azure DevOps/ }));
     const rp = screen.getByRole("dialog", { name: "Create from Azure DevOps" });
     expect(within(rp).getByLabelText("Project")).toHaveValue("12");
+    // Release Plan's picker stays single-path.
+    expect(within(rp).queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    expect(within(rp).queryByRole("group", { name: "Selected paths" })).not.toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem(RELEASE_PLAN_KEY) ?? "null")).toEqual({ source: "onprem", projectUrl: "https://tfs.example.com/C/P" });
+  }, FLOW_TIMEOUT_MS);
+
+  it("several paths: add, remove, load in order; empty paths are toasts, the card lists all and reopening starts empty", async () => {
+    const loaded = ["Proj\\Phase 1\\Sprint 02", "Proj\\Phase 1\\Sprint 01"];
+    const emptyWarning = "No resolved User Stories or Bugs were found under Iteration path: Proj\\Phase 1\\Sprint 01.";
+    const fetchMock = mockFetch({
+      "/api/ado/connect": [() => json(makeConnectResponse())],
+      "/api/ado/sprint-history": [() => json(makeSprintHistory({ iterationPaths: loaded, warnings: [emptyWarning] }))],
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await connectAndExpand(user);
+    await addPath(user, /^Sprint 02/);
+    await addPath(user, /^Phase 1/);
+    await addPath(user, /^Sprint 01/);
+    await user.click(within(adoDialog()).getByRole("button", { name: "Remove Proj\\Phase 1" }));
+    await user.click(within(adoDialog()).getByRole("button", { name: "Load sprint history" }));
+    await waitFor(() => expect(location()).toBe("/monte-carlo/input"), FIND);
+
+    const [historyInit] = callsTo(fetchMock, "/api/ado/sprint-history");
+    expect(JSON.parse(String(historyInit.body))).toEqual({ source: "cloud", projectUrl: URL_OK, iterationPaths: loaded });
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain(emptyWarning);
+    const card = adoSourceCard();
+    expect(within(card).getByText("Iteration Paths")).toBeInTheDocument();
+    expect(within(card).getAllByRole("listitem").map((item) => item.textContent)).toEqual(loaded);
+
+    await user.click(screen.getByRole("link", { name: "Change data source" }));
+    await user.click(adoCard());
+    await user.click(within(adoDialog()).getByRole("button", { name: "Connect" }));
+    await within(adoDialog()).findByRole("tree", { name: "Iteration path" }, FIND);
+    expect(within(adoDialog()).getByText("No paths added yet.")).toBeInTheDocument();
+    expect(within(adoDialog()).getByRole("button", { name: "Load sprint history" })).toBeDisabled();
+  }, FLOW_TIMEOUT_MS);
+
+  it("an unknown-path 422 keeps the list, so the user can remove that path and load the rest", async () => {
+    const message = "Unknown Iteration path: Proj\\Phase 1\\Sprint 01.";
+    const fetchMock = mockFetch({
+      "/api/ado/connect": [() => json(makeConnectResponse())],
+      "/api/ado/sprint-history": [
+        () => json({ errors: [message] }, 422),
+        () => json(makeSprintHistory({ iterationPaths: ["Proj\\Phase 1\\Sprint 02"] })),
+      ],
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await connectAndExpand(user);
+    await addPath(user, /^Sprint 01/);
+    await addPath(user, /^Sprint 02/);
+    const dialog = adoDialog();
+    await user.click(within(dialog).getByRole("button", { name: "Load sprint history" }));
+    expect(await within(dialog).findByText(message, undefined, FIND)).toBeInTheDocument();
+    expect(within(dialog).getByText("2 of 20")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Remove Proj\\Phase 1\\Sprint 01" }));
+    await user.click(within(dialog).getByRole("button", { name: "Load sprint history" }));
+    await waitFor(() => expect(location()).toBe("/monte-carlo/input"), FIND);
+
+    const bodies = callsTo(fetchMock, "/api/ado/sprint-history").map((init) => JSON.parse(String(init.body)).iterationPaths);
+    expect(bodies).toEqual([["Proj\\Phase 1\\Sprint 01", "Proj\\Phase 1\\Sprint 02"], ["Proj\\Phase 1\\Sprint 02"]]);
+    expect(within(adoSourceCard()).getByText("Iteration Path")).toBeInTheDocument();
   }, FLOW_TIMEOUT_MS);
 
   it("closing the modal while the sprint history loads aborts the request and changes nothing", async () => {

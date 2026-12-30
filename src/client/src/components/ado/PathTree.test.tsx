@@ -36,6 +36,11 @@ describe("PathTree", () => {
     expect(item("Team B")).not.toHaveAttribute("aria-expanded");
   });
 
+  it("renders a search action on the search box's line", () => {
+    render(<PathTree root={areaTree()} label="Area path" selectedPath={null} onSelect={vi.fn()} searchAction={<button type="button">Act</button>} />);
+    expect(screen.getByRole("button", { name: "Act" }).parentElement).toContainElement(screen.getByRole("searchbox", { name: "Search Area path" }));
+  });
+
   it("expands and collapses with the toggle", async () => {
     const user = userEvent.setup();
     render(<Harness />);

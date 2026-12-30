@@ -333,7 +333,7 @@ def test_backlog_and_sprint_history_also_fall_back_to_the_saved_pat(users):
     fake.work_items = synthetic_sprint_history()
     s = ana.post(
         "/api/ado/sprint-history",
-        json={"source": "cloud", "projectUrl": URL, "iterationPath": f"{PROJECT_NAME}\\Phase 1"},
+        json={"source": "cloud", "projectUrl": URL, "iterationPaths": [f"{PROJECT_NAME}\\Phase 1"]},
     )
     assert s.status_code == 200, s.text
     assert all(q.headers["Authorization"] == basic(PAT_A) for q in fake.requests)

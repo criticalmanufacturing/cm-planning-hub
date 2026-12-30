@@ -54,10 +54,19 @@ export function HelpModal({ open, onClose }: { open: boolean; onClose: () => voi
               <strong>Load from Azure DevOps</strong> connects to one of the Azure DevOps
               projects you configured in <strong>Settings</strong> (its project URL and a
               Personal Access Token with the <strong>Work Items (Read)</strong> scope, stored
-              encrypted on the server). Pick an Iteration Path: the User Stories and Bugs under it
-              (child paths included) in state <code className={code}>Resolved</code>,{" "}
+              encrypted on the server). Highlight an Iteration Path and press the <strong>+</strong> button
+              next to the search field; repeat to collect up to 20 paths in &ldquo;Selected paths&rdquo; (remove
+              them one by one with the bin icon or all at once with <strong>Remove all</strong>). The User Stories and Bugs under any of them
+              (child paths included, each counted once) in state <code className={code}>Resolved</code>,{" "}
               <code className={code}>Done</code> or <code className={code}>Closed</code> are loaded
-              once as the sprint history, grouped by their own iteration.
+              once as the sprint history, grouped by their own iteration. A selected path without
+              resolved work is reported as a warning.
+            </p>
+            <p className="mt-2">
+              With either data source, each sprint is named after its full Iteration path without
+              the project name (e.g. <code className={code}>Release 1\Sprint 1</code>), so sprints
+              with the same name in different branches are kept apart. Work directly on the project
+              root is named after the project.
             </p>
           </section>
 
@@ -88,9 +97,11 @@ export function HelpModal({ open, onClose }: { open: boolean; onClose: () => voi
                   <tr>
                     <td className="px-3 py-2 border-b border-line align-top whitespace-nowrap font-mono text-xs">Iteration Path</td>
                     <td className="px-3 py-2 border-b border-line">
-                      The item's sprint/iteration, e.g. <code className={code}>Project\Sprint 7</code>.
-                      Only the last segment after the final <code className={code}>\</code> is used
-                      as the sprint name.
+                      The item's sprint/iteration, e.g.{" "}
+                      <code className={code}>Project\Release 1\Sprint 12</code>. The sprint is named
+                      after the path without its first (project) segment, here{" "}
+                      <code className={code}>Release 1\Sprint 12</code>. A path with only one segment
+                      is kept whole.
                     </td>
                   </tr>
                   <tr>

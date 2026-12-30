@@ -187,7 +187,7 @@ schemas at `/docs` on the server port.
 | `GET`, `PUT`, `DELETE /plan/{id}` | Read, replace (name and board) or delete a plan. |
 | `POST /ado/connect` | Check an Azure DevOps project; returns its Area and Iteration trees. |
 | `POST /ado/backlog` | Epics, Features and iterations under an Area or Iteration path. |
-| `POST /ado/sprint-history` | Resolved User Stories and Bugs under an Iteration path, for Monte Carlo. |
+| `POST /ado/sprint-history` | Resolved User Stories and Bugs under up to 20 Iteration paths, for Monte Carlo. |
 | `GET`, `POST /settings/ado-credentials` | List or add saved Azure DevOps projects. |
 | `PUT`, `DELETE /settings/ado-credentials/{id}` | Update or delete a saved project. |
 | `POST /mcp` | MCP endpoint; takes a bearer token. |

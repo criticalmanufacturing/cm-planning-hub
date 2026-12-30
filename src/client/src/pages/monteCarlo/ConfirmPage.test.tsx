@@ -58,6 +58,30 @@ describe("ConfirmPage", () => {
     ]);
   });
 
+  it("keeps Azure DevOps sprints with the same leaf name apart, each excludable on its own", async () => {
+    const names = ["Release 1\\Sprint 1", "Release 2\\Sprint 1", "MES Core"];
+    const adoValidation: ValidateResponse = {
+      ...validation,
+      summary: names.map((name, i) => ({
+        Sprint: name,
+        "Items Resolved": i + 1,
+        "Story Points": i + 2,
+        "Last Resolved Date": "2025-01-10",
+        "Recency Rank": i + 1,
+        "In Sampling Pool": true,
+      })),
+    };
+    renderAt("/monte-carlo/confirm", <ConfirmPage />, { validation: adoValidation });
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[1].textContent)).toEqual(names);
+
+    await userEvent.click(include("Release 1\\Sprint 1"));
+    expect(include("Release 1\\Sprint 1")).not.toBeChecked();
+    expect(include("Release 2\\Sprint 1")).toBeChecked();
+    expect(include("MES Core")).toBeChecked();
+    expect(screen.getByText("2 of 3 sprints will be sampled")).toBeInTheDocument();
+  });
+
   it("runs the simulation and goes to results", async () => {
     simulateMock.mockResolvedValue(result);
     renderAt("/monte-carlo/confirm", <ConfirmPage />, { validation });

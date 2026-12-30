@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 import { expandedForFilter, filterTree, findNodeChain, visibleRows, type TreeRow } from "../../lib/ado/tree";
 import type { AdoTreeNode } from "../../lib/ado/types";
 
@@ -27,6 +27,7 @@ export function PathTree({
   onSelect,
   label,
   disabled = false,
+  searchAction,
 }: {
   root: AdoTreeNode;
   /** Path of the selected node, compared exactly. */
@@ -37,6 +38,8 @@ export function PathTree({
   label: string;
   /** Selection and search are blocked (`aria-disabled` tree, disabled search box). */
   disabled?: boolean;
+  /** Extra control on the search box's line, to its right. */
+  searchAction?: ReactNode;
 }) {
   const searchId = useId();
   const [query, setQuery] = useState("");
@@ -128,15 +131,18 @@ export function PathTree({
       <label htmlFor={searchId} className="sr-only">
         Search {label}
       </label>
-      <input
-        id={searchId}
-        type="search"
-        value={query}
-        onChange={onSearch}
-        disabled={disabled}
-        placeholder="Search paths…"
-        className="block w-full rounded border border-line-bold bg-canvas px-3 py-1.5 text-sm text-fg placeholder:text-fg-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cm-light-blue)]"
-      />
+      <div className="flex gap-2">
+        <input
+          id={searchId}
+          type="search"
+          value={query}
+          onChange={onSearch}
+          disabled={disabled}
+          placeholder="Search paths…"
+          className="block w-full min-w-0 rounded border border-line-bold bg-canvas px-3 py-1.5 text-sm text-fg placeholder:text-fg-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cm-light-blue)]"
+        />
+        {searchAction}
+      </div>
       {rows.length === 0 ? (
         <p className="text-fg-subtle">No matching paths.</p>
       ) : (

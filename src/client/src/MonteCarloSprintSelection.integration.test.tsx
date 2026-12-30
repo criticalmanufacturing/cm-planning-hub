@@ -140,6 +140,7 @@ async function loadSource(user: User, source: Source) {
     await user.click(within(dialog).getByRole("button", { name: "Connect" }));
     const tree = await within(dialog).findByRole("tree", { name: "Iteration path" }, FIND);
     await user.click(within(tree).getByRole("treeitem", { name: /^Phase 1/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
     await user.click(within(dialog).getByRole("button", { name: "Load sprint history" }));
   }
   await waitFor(() => expect(location()).toBe("/monte-carlo/input"), FIND);
@@ -331,5 +332,63 @@ describe("Monte Carlo – choosing the sampled sprints (full app)", () => {
     expect(uncheckedSprints()).toEqual([]);
     await run(user);
     expect(lastSimulate()).toEqual(validated[1]);
+  }, FLOW_TIMEOUT_MS);
+});
+
+// Sprints of both sources are named by their Iteration path, so names hold backslashes.
+describe("Monte Carlo – sprints of different branches (full app)", () => {
+  const NAMES = ["Proj", "Release 1\\Sprint 1", "Release 2\\Sprint 1"];
+  let posted: SimulateBody | undefined;
+
+  async function branchServer(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+    if (String(input) === "/api/validate") {
+      const { params } = validateResponse(init.body as FormData);
+      const summary = NAMES.map((name, index) => ({
+        Sprint: name,
+        "Items Resolved": index + 1,
+        "Story Points": index + 2,
+        "Last Resolved Date": `2025-0${index + 1}-10`,
+        "Recency Rank": NAMES.length - index,
+        "In Sampling Pool": true,
+      }));
+      return json({ summary, params });
+    }
+    if (String(input) === "/api/simulate") {
+      posted = JSON.parse(String(init.body)) as SimulateBody;
+    }
+    return fakeServer(input, init);
+  }
+
+  beforeEach(() => {
+    posted = undefined;
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn(branchServer));
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+  });
+
+  it.each<Source>(["Excel", "Azure DevOps"])("%s source: excludes one of two same-named sprints, keeps that across Results and posts the full names", async (source) => {
+    const user = userEvent.setup();
+    renderApp();
+    await loadSource(user, source);
+    await submit(user);
+
+    await user.click(include("Release 1\\Sprint 1"));
+    expect(include("Release 2\\Sprint 1")).toBeChecked();
+    expect(screen.getByText("2 of 3 sprints will be sampled")).toBeInTheDocument();
+    await run(user);
+
+    expect(posted?.summary.map((row) => [row.Sprint, row["In Sampling Pool"]])).toEqual([
+      ["Proj", true],
+      ["Release 1\\Sprint 1", false],
+      ["Release 2\\Sprint 1", true],
+    ]);
+    await back(user, "/monte-carlo/confirm");
+    expect(include("Release 1\\Sprint 1")).not.toBeChecked();
+    expect(include("Release 2\\Sprint 1")).toBeChecked();
   }, FLOW_TIMEOUT_MS);
 });

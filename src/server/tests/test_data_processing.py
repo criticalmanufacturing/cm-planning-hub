@@ -151,6 +151,75 @@ def test_parse_sprint_history_items_summary_follows_the_business_rules():
     assert summary.loc["Sprint 01", "In Sampling Pool"] == True  # noqa: E712
 
 
+TWO_BRANCHES = ["Proj\\Release 1\\Sprint 1", "Proj\\Release 2\\Sprint 1"]
+
+
+def test_parse_sprint_history_items_keeps_same_leaf_name_of_two_branches_apart():
+    raw = json.dumps(
+        [
+            _item(iterationPath=TWO_BRANCHES[0], resolvedDate="2026-01-02T00:00:00Z", storyPoints=2),
+            _item(iterationPath=TWO_BRANCHES[1], resolvedDate="2026-01-09T00:00:00Z", storyPoints=5),
+            _item(iterationPath=TWO_BRANCHES[1], resolvedDate="2026-01-08T00:00:00Z", storyPoints=1),
+        ]
+    )
+
+    summary = build_sprint_summary(parse_sprint_history_items(raw), exclude_latest=1).set_index("Sprint")
+
+    assert summary.index.tolist() == ["Release 1\\Sprint 1", "Release 2\\Sprint 1"]
+    assert summary["Story Points"].tolist() == [2, 6]
+    assert summary["Items Resolved"].tolist() == [1, 2]
+    assert summary["In Sampling Pool"].tolist() == [True, False]
+
+
+def test_parse_sprint_history_items_names_project_root_work_after_the_project():
+    raw = json.dumps([_item(iterationPath="Proj")])
+
+    summary = build_sprint_summary(parse_sprint_history_items(raw), exclude_latest=0)
+
+    assert summary["Sprint"].tolist() == ["Proj"]
+
+
+@pytest.mark.parametrize("extra_columns", [{}, {"Sprint": ["a", "b"]}])
+def test_build_sprint_summary_keeps_excel_sprints_of_two_branches_apart(extra_columns):
+    df = pd.DataFrame(
+        {
+            "State": ["Resolved", "Done"],
+            "Iteration Path": TWO_BRANCHES,
+            "Resolved Date": pd.to_datetime(["2026-01-02", "2026-01-09"]),
+            "Story Points": [2, 5],
+            **extra_columns,
+        }
+    )
+
+    summary = build_sprint_summary(df, exclude_latest=0)
+
+    assert summary["Sprint"].tolist() == ["Release 1\\Sprint 1", "Release 2\\Sprint 1"]
+    assert summary["Story Points"].tolist() == [2, 5]
+    assert summary["Items Resolved"].tolist() == [1, 1]
+
+
+@pytest.mark.parametrize(
+    "path, name",
+    [
+        ("Project\\Release 1\\Sprint 12", "Release 1\\Sprint 12"),
+        ("Project\\Sprint 12", "Sprint 12"),
+        ("Project", "Project"),
+        (7, "7"),
+    ],
+)
+def test_build_sprint_summary_names_sprints_without_the_first_segment(path, name):
+    df = pd.DataFrame(
+        {
+            "State": ["Done"],
+            "Iteration Path": [path],
+            "Resolved Date": pd.to_datetime(["2026-01-02"]),
+            "Story Points": [1],
+        }
+    )
+
+    assert build_sprint_summary(df, exclude_latest=0)["Sprint"].tolist() == [name]
+
+
 def test_parse_sprint_history_items_empty_list():
     with pytest.raises(DataValidationError) as exc:
         parse_sprint_history_items("[]")

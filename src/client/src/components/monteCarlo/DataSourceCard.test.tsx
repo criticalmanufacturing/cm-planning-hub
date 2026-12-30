@@ -26,6 +26,14 @@ describe("DataSourceCard", () => {
     expect(within(region).queryByText("Area Path")).not.toBeInTheDocument();
   });
 
+  it("lists several Iteration paths in the order they were added, under a plural heading", () => {
+    const iterationPaths = ["MES Core\\Release 12", "MES Core\\Release 11"];
+    renderAt("/card", <DataSourceCard dataSource={{ ...adoSource, iterationPaths }} />);
+    const region = card("Azure DevOps");
+    expect(within(region).getByText("Iteration Paths")).toBeInTheDocument();
+    expect(within(region).getAllByRole("listitem").map((item) => item.textContent)).toEqual(iterationPaths);
+  });
+
   it("counts every loaded work item", () => {
     const workItems = Array.from({ length: 375 }, (_, i) => makeSprintWorkItem({ id: i + 1 }));
     renderAt("/card", <DataSourceCard dataSource={{ ...adoSource, workItems }} />);

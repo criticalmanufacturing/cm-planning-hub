@@ -118,9 +118,10 @@ describe("ADO connection modal – project from Settings (full app)", { timeout:
     expect(bodiesTo(fetchMock, "/api/ado/connect")).toEqual([{ source: "cloud", projectUrl: CLOUD_URL }]);
 
     await user.click(within(tree).getByRole("treeitem", { name: /^Phase 1/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
     await user.click(within(dialog).getByRole("button", { name: "Load sprint history" }));
     await waitFor(() => expect(location()).toBe("/monte-carlo/input"), FIND);
-    expect(bodiesTo(fetchMock, "/api/ado/sprint-history")[0]).toEqual({ source: "cloud", projectUrl: CLOUD_URL, iterationPath: "Proj\\Phase 1" });
+    expect(bodiesTo(fetchMock, "/api/ado/sprint-history")[0]).toEqual({ source: "cloud", projectUrl: CLOUD_URL, iterationPaths: ["Proj\\Phase 1"] });
     expect(JSON.parse(window.localStorage.getItem(MONTE_CARLO_KEY) ?? "null")).toEqual({ source: "cloud", projectUrl: CLOUD_URL });
     expect(window.localStorage.getItem(RELEASE_PLAN_KEY)).toBeNull();
   });

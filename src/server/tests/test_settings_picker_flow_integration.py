@@ -51,7 +51,7 @@ def test_deleting_the_project_in_settings_makes_the_pat_less_requests_fail_clean
     for path, extra in (
         ("/api/ado/connect", {}),
         ("/api/ado/backlog", {"scopeType": "area", "scopePath": "P"}),
-        ("/api/ado/sprint-history", {"iterationPath": "P"}),
+        ("/api/ado/sprint-history", {"iterationPaths": ["P"]}),
     ):
         r = ana.post(path, json={**body, **extra})
         assert r.status_code == 422, (path, r.text)

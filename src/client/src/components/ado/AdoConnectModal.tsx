@@ -4,9 +4,11 @@ import { loadAdoConnection, saveAdoConnection } from "../../lib/ado/connectionSt
 import type { AdoConnectResponse, AdoConnection, AdoScopeType, AdoScopedRequest, AdoSource } from "../../lib/ado/types";
 import { PROJECT_REQUIRED, sourceOf } from "../../lib/ado/url";
 import { useSettings } from "../../settingsStore";
+import { PlusIcon } from "../icons/PlusIcon";
 import { errorMessages } from "../Toast";
 import { useDialog } from "../useDialog";
 import { PathTree } from "./PathTree";
+import { SelectedPaths } from "./SelectedPaths";
 
 /** The path trees a modal offers: one (no toggle) or both (an "Area path" / "Iteration path" toggle). */
 export type AdoScopeTypes = readonly [AdoScopeType, ...AdoScopeType[]];
@@ -36,8 +38,13 @@ export interface AdoConnectModalProps<T> {
   onClose: () => void;
   /** Extra required name field (see {@link AdoNameField}); `load` then receives its trimmed value. */
   nameField?: AdoNameField;
-  /** Fetches the tool's data for the picked path (`name` is `""` without a `nameField`); a rejection is shown inline and the modal stays open. */
-  load: (request: AdoScopedRequest, signal: AbortSignal, name: string) => Promise<T>;
+  /** Lets the user collect up to `max` paths instead of picking one. */
+  multiPath?: { max: number };
+  /**
+   * Fetches the tool's data (`name` is `""` without a `nameField`); a rejection is shown inline and the modal stays open.
+   * With `multiPath`, `paths` holds the added paths in order (and `request.scopePath` is the first); otherwise it is empty.
+   */
+  load: (request: AdoScopedRequest, signal: AbortSignal, name: string, paths: string[]) => Promise<T>;
   /** The loaded data and the connection it came from (canonical URL, no PAT); the caller closes the modal. */
   onLoaded: (result: T, connection: AdoConnection) => void;
 }
@@ -88,7 +95,9 @@ const requestErrors = (messages: string[]): FormErrors => ({ messages, fields: n
  * `nameField`, a required name input (pre-filled from the project name after
  * Connect) is validated before `load`. Errors show inline (invalid fields point
  * at them with `aria-invalid` / `aria-describedby`; request errors add a hint
- * to edit the project in Settings) and the modal stays open.
+ * to edit the project in Settings) and the modal stays open. With `multiPath`,
+ * the tree only highlights a path: the "Add" (+) button beside the search box
+ * appends it to a "Selected paths" list next to the tree, and the submit button needs a non-empty list.
  */
 export function AdoConnectModal<T>({ open, ...props }: AdoConnectModalProps<T>) {
   return open ? <AdoConnectDialog {...props} /> : null;
@@ -100,6 +109,7 @@ function AdoConnectDialog<T>({
   scopeTypes,
   connectionKey,
   nameField,
+  multiPath,
   onClose,
   load,
   onLoaded,
@@ -126,6 +136,8 @@ function AdoConnectDialog<T>({
   } | null>(null);
   const [scopeType, setScopeType] = useState<AdoScopeType>(scopeTypes[0]);
   const [scopePath, setScopePath] = useState<string | null>(null);
+  const [paths, setPaths] = useState<string[]>([]);
+  const treeColumnRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<"connect" | "load" | null>(null);
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
@@ -152,6 +164,7 @@ function AdoConnectDialog<T>({
       setBusy(null);
       setConnectedState(null);
       setScopePath(null);
+      setPaths([]);
     }
   }, [stale]);
 
@@ -182,6 +195,7 @@ function AdoConnectDialog<T>({
     setBusy(null);
     setConnectedState(null);
     setScopePath(null);
+    setPaths([]);
     setErrors(NO_ERRORS);
   };
 
@@ -208,6 +222,7 @@ function AdoConnectDialog<T>({
       setConnectedState({ source, response, projectId: selected.id, requestUrl: projectUrl });
       setName(nameField ? nameField.defaultName(response.project.name) : "");
       setScopePath(null);
+      setPaths([]);
       setBusy(null);
     } catch (exc) {
       if (!controller.signal.aborted) {
@@ -217,8 +232,17 @@ function AdoConnectDialog<T>({
     }
   };
 
+  // The first added path stands for the connection's scope when several can be picked.
+  const submitPath = multiPath ? (paths[0] ?? null) : scopePath;
+  const canAdd = multiPath !== undefined && scopePath !== null && !paths.includes(scopePath) && paths.length < multiPath.max && busy === null;
+
+  /** Keeps focus in the dialog when the focused button is about to be disabled or removed. */
+  const focusTree = () => {
+    (treeColumnRef.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ?? dialogRef.current)?.focus();
+  };
+
   const onSubmit = async () => {
-    if (!connected || scopePath === null || busy) {
+    if (!connected || submitPath === null || busy) {
       return;
     }
     const trimmedName = name.trim();
@@ -231,13 +255,13 @@ function AdoConnectDialog<T>({
       source: connected.source,
       projectUrl: connected.response.projectUrl,
       scopeType,
-      scopePath,
+      scopePath: submitPath,
     };
     const controller = startRequest();
     setErrors(NO_ERRORS);
     setBusy("load");
     try {
-      const result = await load(connection, controller.signal, trimmedName);
+      const result = await load(connection, controller.signal, trimmedName, paths);
       if (controller.signal.aborted) {
         return;
       }
@@ -271,7 +295,7 @@ function AdoConnectDialog<T>({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative flex max-h-full focus:outline-none w-full max-w-2xl flex-col rounded-lg border border-line-strong bg-surface shadow-xl"
+        className={`relative flex max-h-full focus:outline-none w-full ${multiPath ? "max-w-4xl" : "max-w-2xl"} flex-col rounded-lg border border-line-strong bg-surface shadow-xl`}
       >
         <div className="px-6 py-4 border-b border-line">
           <h2 id={titleId} className="text-lg font-semibold">
@@ -356,6 +380,7 @@ function AdoConnectDialog<T>({
                         onChange={() => {
                           setScopeType(value);
                           setScopePath(null);
+                          setPaths([]);
                           setErrors(NO_ERRORS);
                         }}
                         className="accent-[color:var(--cm-light-blue)]"
@@ -365,23 +390,49 @@ function AdoConnectDialog<T>({
                   ))}
                 </div>
               )}
-              <PathTree
-                key={scopeType}
-                root={tree}
-                label={scopeLabel}
-                selectedPath={scopePath}
-                onSelect={setScopePath}
-                disabled={busy !== null}
-              />
-              <p className="text-fg-subtle" data-testid="ado-selected-path">
-                {scopePath !== null ? (
-                  <>
-                    Selected: <span className="font-medium text-fg-soft">{scopePath}</span>
-                  </>
-                ) : (
-                  `Select an ${scopeType === "area" ? "Area" : "Iteration"} path (child paths are included).`
-                )}
-              </p>
+              <div className={multiPath ? "grid items-start gap-4 md:grid-cols-2" : undefined}>
+                <div ref={treeColumnRef} className="min-w-0 space-y-3">
+                  <PathTree
+                    key={scopeType}
+                    root={tree}
+                    label={scopeLabel}
+                    selectedPath={scopePath}
+                    onSelect={setScopePath}
+                    disabled={busy !== null}
+                    searchAction={
+                      multiPath && (
+                        <button
+                          type="button"
+                          aria-label="Add"
+                          title="Add"
+                          disabled={!canAdd}
+                          onClick={() => {
+                            if (scopePath !== null) {
+                              focusTree();
+                              setPaths([...paths, scopePath]);
+                            }
+                          }}
+                          className={`${secondaryButton} flex shrink-0 items-center disabled:cursor-not-allowed disabled:opacity-60`}
+                        >
+                          <PlusIcon />
+                        </button>
+                      )
+                    }
+                  />
+                  <p className="break-all text-fg-subtle" data-testid="ado-selected-path">
+                    {scopePath !== null ? (
+                      <>
+                        {multiPath ? "Highlighted" : "Selected"}: <span className="font-medium text-fg-soft">{scopePath}</span>
+                      </>
+                    ) : multiPath ? (
+                      `Highlight an ${scopeLabel.replace(" path", "")} path and press + (child paths are included).`
+                    ) : (
+                      `Select an ${scopeLabel.replace(" path", "")} path (child paths are included).`
+                    )}
+                  </p>
+                </div>
+                {multiPath && <SelectedPaths paths={paths} max={multiPath.max} disabled={busy !== null} onChange={setPaths} onEmptied={focusTree} />}
+              </div>
               {nameField && (
                 <div className="space-y-1">
                   <label htmlFor={nameId} className="block font-medium text-slate-200">
@@ -429,7 +480,7 @@ function AdoConnectDialog<T>({
           <button
             type="button"
             onClick={() => void onSubmit()}
-            disabled={!connected || scopePath === null || busy !== null}
+            disabled={!connected || submitPath === null || busy !== null}
             className={primaryButton}
             style={{ backgroundColor: "var(--cm-light-blue)" }}
           >

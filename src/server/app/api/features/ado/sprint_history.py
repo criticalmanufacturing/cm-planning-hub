@@ -1,8 +1,8 @@
 """`POST /api/ado/sprint-history`.
 
 Azure DevOps read for the Monte Carlo tool: the resolved User Stories and
-Bugs under an Iteration path, normalized into the rows /api/validate turns
-into a sprint summary. Reuses the Release Plan ADO helpers (`app.core.ado.backlog`)
+Bugs under one or more Iteration paths, normalized into the rows /api/validate
+turns into a sprint summary. Reuses the Release Plan ADO helpers (`app.core.ado.backlog`)
 for the connection, path matching, field checks, WIQL and batch fetching."""
 
 import math
@@ -43,10 +43,10 @@ from app.core.db import get_session
 
 
 class AdoSprintHistoryRequest(AdoConnectRequest):
-    """The common part plus the chosen Iteration path, in the normalized node
+    """The common part plus the chosen Iteration paths, in the normalized node
     path form (e.g. `Proj\\Phase 1`)."""
 
-    iteration_path: str = Field(alias="iterationPath")
+    iteration_paths: list[str] = Field(alias="iterationPaths")
 
 
 class AdoSprintHistoryItem(BaseModel):
@@ -70,7 +70,7 @@ class AdoSprintHistoryResponse(BaseModel):
 
     project: AdoProjectInfo
     project_url: str = Field(alias="projectUrl")
-    iteration_path: str = Field(alias="iterationPath")
+    iteration_paths: list[str] = Field(alias="iterationPaths")
     fetched_at: str = Field(alias="fetchedAt")
     work_items: list[AdoSprintHistoryItem] = Field(alias="workItems")
     warnings: list[str]
@@ -92,16 +92,20 @@ SPRINT_HISTORY_FIELDS = (
 DATE_FIELDS = (RESOLVED_DATE_FIELD, CLOSED_DATE_FIELD, CHANGED_DATE_FIELD)
 SPRINT_HISTORY_TYPES = ("User Story", "Bug")
 
+MAX_ITERATION_PATHS = 20
 ITERATION_PATH_REQUIRED = "Choose an Iteration path."
+TOO_MANY_ITERATION_PATHS = f"Choose at most {MAX_ITERATION_PATHS} Iteration paths."
 STORY_POINTS_FIELD_MISSING = f"The field {STORY_POINTS_FIELD} does not exist in this project; story points are 0."
 
 
 def iteration_path_errors(data: Mapping[str, Any]) -> list[str]:
-    """The sprint history request's own check: `iterationPath` must be a
-    non-blank string."""
-    path = data.get("iterationPath")
-    if not isinstance(path, str) or not path.strip():
+    """The sprint history request's own check: `iterationPaths` must be a list
+    of 1 to MAX_ITERATION_PATHS non-blank strings."""
+    paths = data.get("iterationPaths")
+    if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p.strip() for p in paths):
         return [ITERATION_PATH_REQUIRED]
+    if len(paths) > MAX_ITERATION_PATHS:
+        return [TOO_MANY_ITERATION_PATHS]
     return []
 
 
@@ -109,10 +113,41 @@ def no_items_message(path: str) -> str:
     return f"No resolved User Stories or Bugs were found under Iteration path: {path}."
 
 
-def wiql_query(path: str) -> str:
-    """The sprint history WIQL from the API contract, with single quotes in
-    `path` doubled."""
-    escaped = path.replace("'", "''")
+def resolve_paths(tree: dict, wanted: list[str]) -> list[str]:
+    """The tree's spelling of each path in `wanted` (trimmed, case-insensitive),
+    in request order and without repeats.
+
+    Raises:
+        AdoError: "Unknown Iteration path: …" naming every path outside the tree.
+    """
+    found: dict[str, str] = {}
+    unknown: dict[str, str] = {}
+    for raw in wanted:
+        name = raw.strip()
+        path = find_path(tree, name)
+        if path is None:
+            unknown.setdefault(name.casefold(), name)
+        else:
+            found.setdefault(path.casefold(), path)
+    if unknown:
+        raise AdoError(f"Unknown Iteration path: {', '.join(unknown.values())}.")
+    return list(found.values())
+
+
+def empty_paths(paths: list[str], items: list[dict]) -> list[str]:
+    """The `paths` without any item on them or below them (case-insensitive)."""
+    iterations = {item["iterationPath"].casefold() for item in items}
+    return [
+        path
+        for path in paths
+        if not any(i == path.casefold() or i.startswith(path.casefold() + "\\") for i in iterations)
+    ]
+
+
+def wiql_query(paths: list[str]) -> str:
+    """The sprint history WIQL: items under any of
+    `paths`, with single quotes doubled."""
+    under = " OR ".join("[System.IterationPath] UNDER '{}'".format(p.replace("'", "''")) for p in paths)
     types = ",".join(f"'{t}'" for t in SPRINT_HISTORY_TYPES)
     states = ",".join(f"'{s}'" for s in COMPLETED_STATES)
     return (
@@ -120,36 +155,35 @@ def wiql_query(path: str) -> str:
         "WHERE [System.TeamProject] = @project\n"
         f"  AND [System.WorkItemType] IN ({types})\n"
         f"  AND [System.State] IN ({states})\n"
-        f"  AND [System.IterationPath] UNDER '{escaped}'\n"
+        f"  AND ({under})\n"
         "ORDER BY [System.Id]"
     )
 
 
-async def fetch_sprint_history(client: AdoClient, ado_project: AdoProject, iteration_path: str) -> dict:
-    """Fetch the resolved User Stories and Bugs under an Iteration path.
+async def fetch_sprint_history(client: AdoClient, ado_project: AdoProject, iteration_paths: list[str]) -> dict:
+    """Fetch the resolved User Stories and Bugs under any of the Iteration paths.
 
     Same flow as `fetch_backlog`: `connect` (validates the PAT and gives the
     Iteration tree), the optional field checks, the WIQL query, then
-    `workitemsbatch` in chunks. `iteration_path` is matched case-insensitively
-    against the tree (the root included) and the tree's spelling is used from
-    then on. Items are re-filtered on type and COMPLETED_STATES in case ADO
+    `workitemsbatch` in chunks. `iteration_paths` are matched case-insensitively
+    against the tree (the root included), repeats are dropped and the tree's
+    spelling is used from then on. Items are re-filtered on type and COMPLETED_STATES in case ADO
     returns more than the query asked for.
 
     Returns:
         The `/api/ado/sprint-history` payload (see the API contract): work
-        items in ascending id order and any warnings.
+        items in ascending id order and any warnings, including one for each
+        path without items unless the WIQL cap was reached.
 
     Raises:
-        AdoError: "Unknown Iteration path: …" for a path outside the tree,
-            the no-items message when nothing matches, UNEXPECTED_RESPONSE
+        AdoError: "Unknown Iteration path: …" for paths outside the tree,
+            the no-items message when nothing matches any path, UNEXPECTED_RESPONSE
             for a malformed ADO payload, or any error from `connect` / the
             client.
     """
     connection = await connect(client, ado_project)
     project_segment = quote(connection["project"]["name"], safe="")
-    path = find_path(connection["iterations"], iteration_path.strip())
-    if path is None:
-        raise AdoError(f"Unknown Iteration path: {iteration_path.strip()}.")
+    paths = resolve_paths(connection["iterations"], iteration_paths)
 
     warnings: list[str] = []
     fields = list(SPRINT_HISTORY_FIELDS)
@@ -161,8 +195,9 @@ async def fetch_sprint_history(client: AdoClient, ado_project: AdoProject, itera
         if await field_exists(client, date_field):
             fields.append(date_field)
 
-    ids = await query_ids(client, project_segment, wiql_query(path))
-    if len(ids) >= WIQL_TOP:
+    ids = await query_ids(client, project_segment, wiql_query(paths))
+    capped = len(ids) >= WIQL_TOP
+    if capped:
         warnings.append(CAP_REACHED)
 
     items: dict[int, dict] = {}
@@ -171,12 +206,15 @@ async def fetch_sprint_history(client: AdoClient, ado_project: AdoProject, itera
         if item["type"] in SPRINT_HISTORY_TYPES and item["state"] in COMPLETED_STATES:
             items.setdefault(item["id"], item)
     if not items:
-        raise AdoError(no_items_message(path))
+        raise AdoError(no_items_message(", ".join(paths)))
+    # A path may be empty only because of the cap, so no warning then.
+    if not capped:
+        warnings.extend(no_items_message(path) for path in empty_paths(paths, list(items.values())))
 
     return {
         "project": connection["project"],
         "projectUrl": connection["projectUrl"],
-        "iterationPath": path,
+        "iterationPaths": paths,
         "fetchedAt": _utc_now().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "workItems": [items[item_id] for item_id in sorted(items)],
         "warnings": warnings,
@@ -253,13 +291,13 @@ async def sprint_history(
     session: AsyncSession = Depends(get_session),
     user_id: int | None = Depends(require_user),
 ):
-    """JSON `{source, projectUrl, pat?, iterationPath}`: the resolved User
-    Stories and Bugs under the chosen Iteration path, the Monte Carlo sprint
+    """JSON `{source, projectUrl, pat?, iterationPaths}`: the resolved User
+    Stories and Bugs under the chosen Iteration paths, the Monte Carlo sprint
     history (its `workItems` are posted to /api/validate as
     `sprint_history_items`).
 
     Validated like `connect` (same messages, all failing fields together),
-    plus "Choose an Iteration path." for a missing or blank `iterationPath`.
+    plus the `iteration_path_errors` messages for `iterationPaths`.
     """
     data = await _read_json_object(request)
     errors = connection_field_errors(data, pat_required=False) + iteration_path_errors(data)
@@ -270,7 +308,7 @@ async def sprint_history(
     try:
         pat = await resolve_pat(payload, settings, session, user_id)
         project, client = ado_client(payload, settings, http, pat)
-        return await fetch_sprint_history(client, project, payload.iteration_path)
+        return await fetch_sprint_history(client, project, payload.iteration_paths)
     except (AdoUrlError, AdoError) as exc:
         return _errors([str(exc)])
     except (CredentialsUnavailableError, StoredPatUnreadableError) as exc:

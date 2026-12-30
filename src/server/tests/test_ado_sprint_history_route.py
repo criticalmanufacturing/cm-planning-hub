@@ -29,10 +29,13 @@ from app.core.ado.client import PAT_REJECTED, UNEXPECTED_RESPONSE, AdoClient, Ad
 from app.api.features.ado.sprint_history import (
     ITERATION_PATH_REQUIRED,
     STORY_POINTS_FIELD_MISSING,
+    TOO_MANY_ITERATION_PATHS,
+    empty_paths,
     fetch_sprint_history,
     iteration_path_errors,
     no_items_message,
     normalize_sprint_item,
+    resolve_paths,
     utc_iso,
     wiql_query,
 )
@@ -70,7 +73,7 @@ def ado_client(handler):
 
 
 def _body(**overrides):
-    body = {"source": "cloud", "projectUrl": CLOUD_URL, "pat": FAKE_PAT, "iterationPath": PHASE_1}
+    body = {"source": "cloud", "projectUrl": CLOUD_URL, "pat": FAKE_PAT, "iterationPaths": [PHASE_1]}
     body.update(overrides)
     return body
 
@@ -121,7 +124,7 @@ def test_sprint_history_returns_contract_shape(ado_client, monkeypatch):
     assert data == {
         "project": {"id": PROJECT_ID, "name": PROJECT_NAME},
         "projectUrl": CLOUD_URL,
-        "iterationPath": PHASE_1,
+        "iterationPaths": [PHASE_1],
         "fetchedAt": "2026-10-23T10:00:00Z",
         "workItems": [
             {
@@ -157,15 +160,15 @@ def test_sprint_history_returns_contract_shape(ado_client, monkeypatch):
 
 
 def test_sprint_history_path_matches_case_insensitively_and_uses_tree_spelling(ado_client, fake):
-    data = _ok(_post(ado_client, iterationPath=f"  {PHASE_1.upper()}\\sprint 02 "))
-    assert data["iterationPath"] == f"{PHASE_1}\\Sprint 02"
+    data = _ok(_post(ado_client, iterationPaths=[f"  {PHASE_1.upper()}\\sprint 02 "]))
+    assert data["iterationPaths"] == [f"{PHASE_1}\\Sprint 02"]
     assert _ids(data) == [504]
     assert f"UNDER '{PHASE_1}\\Sprint 02'" in fake.wiql_queries()[0]
 
 
 def test_sprint_history_project_root_is_selectable(ado_client):
-    data = _ok(_post(ado_client, iterationPath=PROJECT_NAME))
-    assert data["iterationPath"] == PROJECT_NAME
+    data = _ok(_post(ado_client, iterationPaths=[PROJECT_NAME]))
+    assert data["iterationPaths"] == [PROJECT_NAME]
     assert _ids(data) == [501, 502, 504, 506]
 
 
@@ -179,7 +182,7 @@ def test_sprint_history_wiql_text_and_request(ado_client, fake):
         "WHERE [System.TeamProject] = @project\n"
         "  AND [System.WorkItemType] IN ('User Story','Bug')\n"
         "  AND [System.State] IN ('Resolved','Done','Closed')\n"
-        f"  AND [System.IterationPath] UNDER '{PHASE_1}'\n"
+        f"  AND ([System.IterationPath] UNDER '{PHASE_1}')\n"
         "ORDER BY [System.Id]"
     ]
 
@@ -213,7 +216,7 @@ def test_sprint_history_escapes_single_quotes_in_the_path(ado_client, fake):
         {"id": 20, "name": "It's", "structureType": "iteration", "path": f"\\{PROJECT_NAME}\\Iteration\\It's"}
     )
     fake.work_items = [history_item(601, "Bug", "Done", "It's", resolved="2026-10-01T00:00:00Z")]
-    data = _ok(_post(ado_client, iterationPath=f"{PROJECT_NAME}\\it's"))
+    data = _ok(_post(ado_client, iterationPaths=[f"{PROJECT_NAME}\\it's"]))
     assert _ids(data) == [601]
     assert f"UNDER '{PROJECT_NAME}\\It''s'" in fake.wiql_queries()[0]
 
@@ -343,7 +346,7 @@ def test_sprint_history_both_warnings_in_order(ado_client):
 
 def test_sprint_history_with_no_items_is_a_422_with_tree_spelling(ado_client, fake):
     fake.work_items = []
-    assert _errors(_post(ado_client, iterationPath=PHASE_1.lower())) == [
+    assert _errors(_post(ado_client, iterationPaths=[PHASE_1.lower()])) == [
         f"No resolved User Stories or Bugs were found under Iteration path: {PHASE_1}."
     ]
     assert fake.requests_to("batch") == []
@@ -364,7 +367,7 @@ def test_sprint_history_with_only_filtered_or_undated_items_is_a_422(ado_client,
     ],
 )
 def test_sprint_history_unknown_path(ado_client, fake, path, message):
-    assert _errors(_post(ado_client, iterationPath=path)) == [message]
+    assert _errors(_post(ado_client, iterationPaths=[path])) == [message]
     assert [fake._endpoint(r.url.path) for r in fake.requests] == ["projects", "nodes"]
 
 
@@ -380,16 +383,81 @@ def test_sprint_history_all_fields_missing_reports_every_message(ado_client, fak
     assert fake.requests == []
 
 
-@pytest.mark.parametrize("path", [None, "", "   ", 5, ["Proj"], {"a": 1}])
-def test_sprint_history_iteration_path_message(ado_client, fake, path):
-    assert _errors(_post(ado_client, iterationPath=path)) == [ITERATION_PATH_REQUIRED]
+@pytest.mark.parametrize(
+    "paths", [None, "", PHASE_1, 5, {"a": 1}, [], [""], ["   "], [5], [None], [PHASE_1, " "], [PHASE_1, ["Proj"]]]
+)
+def test_sprint_history_iteration_paths_message(ado_client, fake, paths):
+    assert _errors(_post(ado_client, iterationPaths=paths)) == [ITERATION_PATH_REQUIRED]
     assert fake.requests == []
 
 
-def test_sprint_history_missing_iteration_path_key(ado_client, fake):
-    body = _body()
-    del body["iterationPath"]
+@pytest.mark.parametrize("extra", [{}, {"iterationPath": PHASE_1}])
+def test_sprint_history_missing_iteration_paths_key(ado_client, fake, extra):
+    body = _body(**extra)
+    del body["iterationPaths"]
     assert _errors(ado_client.post(ROUTE, json=body)) == [ITERATION_PATH_REQUIRED]
+
+
+def test_sprint_history_more_than_20_paths(ado_client, fake):
+    assert _errors(_post(ado_client, iterationPaths=[PHASE_1] * 21)) == ["Choose at most 20 Iteration paths."]
+    assert fake.requests == []
+    assert _ids(_ok(_post(ado_client, iterationPaths=[PHASE_1] * 20))) == [501, 502, 504]
+
+
+# --- several paths ----------------------------------------------------------------------------------
+
+BACKLOG = f"{PROJECT_NAME}\\Backlog"
+SPRINT_01 = f"{PHASE_1}\\Sprint 01"
+SPRINT_02 = f"{PHASE_1}\\Sprint 02"
+
+
+def test_sprint_history_combines_paths_of_different_branches(ado_client, fake):
+    data = _ok(_post(ado_client, iterationPaths=[BACKLOG, PHASE_1]))
+    assert data["iterationPaths"] == [BACKLOG, PHASE_1]
+    assert _ids(data) == [501, 502, 504, 506]
+    assert data["warnings"] == []
+    assert (
+        f"  AND ([System.IterationPath] UNDER '{BACKLOG}' OR [System.IterationPath] UNDER '{PHASE_1}')\n"
+        in fake.wiql_queries()[0]
+    )
+
+
+def test_sprint_history_overlapping_and_repeated_paths_count_items_once(ado_client, fake):
+    data = _ok(_post(ado_client, iterationPaths=[SPRINT_01.upper(), PHASE_1, f" {SPRINT_01} "]))
+    assert data["iterationPaths"] == [SPRINT_01, PHASE_1]
+    assert _ids(data) == [501, 502, 504]
+    assert data["warnings"] == []
+    assert fake.wiql_queries()[0].count(" UNDER ") == 2
+
+
+def test_sprint_history_warns_for_each_empty_path(ado_client, fake):
+    fake.work_items = [history_item(1, "Bug", "Done", "Phase 1\\Sprint 01", resolved="2026-10-01T00:00:00Z")]
+    data = _ok(_post(ado_client, iterationPaths=[BACKLOG, PHASE_1, SPRINT_02]))
+    assert _ids(data) == [1]
+    assert data["warnings"] == [no_items_message(BACKLOG), no_items_message(SPRINT_02)]
+
+
+def test_sprint_history_every_path_empty_names_them_all(ado_client, fake):
+    fake.work_items = []
+    assert _errors(_post(ado_client, iterationPaths=[BACKLOG.lower(), SPRINT_02])) == [
+        f"No resolved User Stories or Bugs were found under Iteration path: {BACKLOG}, {SPRINT_02}."
+    ]
+    assert fake.requests_to("batch") == []
+
+
+def test_sprint_history_names_every_unknown_path(ado_client, fake):
+    paths = [PHASE_1, " Gone ", f"{PROJECT_NAME}\\Old", "GONE"]
+    assert _errors(_post(ado_client, iterationPaths=paths)) == [
+        f"Unknown Iteration path: Gone, {PROJECT_NAME}\\Old."
+    ]
+    assert [fake._endpoint(r.url.path) for r in fake.requests] == ["projects", "nodes"]
+
+
+def test_sprint_history_cap_suppresses_empty_path_warnings(ado_client, fake):
+    fake.wiql_ids = [501] + list(range(10_000, 29_999))
+    data = _ok(_post(ado_client, iterationPaths=[PHASE_1, BACKLOG]))
+    assert data["warnings"] == [CAP_REACHED]
+    assert _ids(data) == [501]
 
 
 @pytest.mark.parametrize(
@@ -486,7 +554,7 @@ def test_sprint_history_pat_is_trimmed_and_never_echoed(ado_client, fake):
 def test_openapi_documents_the_sprint_history_route():
     operation = app.openapi()["paths"][ROUTE]["post"]
     body = operation["requestBody"]["content"]["application/json"]["schema"]
-    assert {"source", "projectUrl", "pat", "iterationPath"} <= set(body["properties"])
+    assert {"source", "projectUrl", "pat", "iterationPaths"} <= set(body["properties"])
     assert "422" in operation["responses"]
 
 
@@ -494,19 +562,44 @@ def test_openapi_documents_the_sprint_history_route():
 
 
 def test_wiql_query_escapes_quotes():
-    query = wiql_query("P\\It's")
-    assert "  AND [System.IterationPath] UNDER 'P\\It''s'\n" in query
+    query = wiql_query(["P\\It's"])
+    assert "  AND ([System.IterationPath] UNDER 'P\\It''s')\n" in query
     assert "  AND [System.State] IN ('Resolved','Done','Closed')\n" in query
+
+
+def test_wiql_query_ors_the_paths_in_order():
+    query = wiql_query(["P\\A's", "P\\B"])
+    assert "  AND ([System.IterationPath] UNDER 'P\\A''s' OR [System.IterationPath] UNDER 'P\\B')\n" in query
+
+
+def test_resolve_paths_uses_tree_spelling_and_drops_repeats():
+    tree = {"path": "P", "children": [{"path": "P\\A", "children": []}, {"path": "P\\B", "children": []}]}
+    assert resolve_paths(tree, [" p\\b ", "P\\A", "P\\B", "p"]) == ["P\\B", "P\\A", "P"]
+
+
+def test_resolve_paths_names_every_unknown_path():
+    with pytest.raises(AdoError) as exc:
+        resolve_paths({"path": "P", "children": []}, ["X", "P", " Y "])
+    assert str(exc.value) == "Unknown Iteration path: X, Y."
+
+
+def test_empty_paths_matches_the_path_and_its_descendants_ignoring_case():
+    items = [{"iterationPath": "p\\a\\Sprint 1"}, {"iterationPath": "P\\B"}, {"iterationPath": "P\\Cx"}]
+    assert empty_paths(["P\\A", "P\\b", "P\\C", "P\\B\\Sprint 1"], items) == ["P\\C", "P\\B\\Sprint 1"]
 
 
 @pytest.mark.parametrize(
     "data, expected",
     [
-        ({"iterationPath": "P"}, []),
-        ({"iterationPath": " P "}, []),
+        ({"iterationPaths": ["P"]}, []),
+        ({"iterationPaths": [" P ", "Q"]}, []),
+        ({"iterationPaths": ["P"] * 20}, []),
+        ({"iterationPaths": ["P"] * 21}, [TOO_MANY_ITERATION_PATHS]),
         ({}, [ITERATION_PATH_REQUIRED]),
-        ({"iterationPath": " "}, [ITERATION_PATH_REQUIRED]),
-        ({"iterationPath": 1}, [ITERATION_PATH_REQUIRED]),
+        ({"iterationPaths": []}, [ITERATION_PATH_REQUIRED]),
+        ({"iterationPaths": "P"}, [ITERATION_PATH_REQUIRED]),
+        ({"iterationPaths": ["P", " "]}, [ITERATION_PATH_REQUIRED]),
+        ({"iterationPaths": [1]}, [ITERATION_PATH_REQUIRED]),
     ],
 )
 def test_iteration_path_errors(data, expected):
@@ -553,11 +646,11 @@ def test_fetch_sprint_history_called_directly():
     async def run():
         async with mock_http_client(fake) as http:
             client = AdoClient(http, project.base_url, FAKE_PAT)
-            return await fetch_sprint_history(client, project, f"{PHASE_1}\\Sprint 01")
+            return await fetch_sprint_history(client, project, [f"{PHASE_1}\\Sprint 01"])
 
     data = asyncio.run(run())
     assert [item["id"] for item in data["workItems"]] == [501, 502]
-    assert data["iterationPath"] == f"{PHASE_1}\\Sprint 01"
+    assert data["iterationPaths"] == [f"{PHASE_1}\\Sprint 01"]
 
 
 def _override(fake):

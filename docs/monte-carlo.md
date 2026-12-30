@@ -17,6 +17,18 @@ Confirm or Results page sends you back to `/monte-carlo`.
 
 Initially the user selects the data source: an Excel file containing an extract of the sprints historical data or a direct connection to Azure DevOps, using a project and __Personal Access Token__ saved in **Settings**.
 
+When loading from Azure DevOps, pick a project and press **Connect**, then build
+the **Selected paths** list: highlight an Iteration path in the tree and press
+**+** (Add) beside the search field. You can add up to 20 paths, remove them one
+by one with the bin icon or all at once with **Remove all**, and then press **Load sprint history**.
+
+- Child paths are included. Selecting a parent and one of its children is
+  allowed; each work item is counted once.
+- A selected path with no resolved User Stories or Bugs is reported as a
+  warning. The load fails only if all of them are empty, or if a path no longer
+  exists.
+- The list starts empty every time the dialog is opened.
+
 The user then must fill in the simulation parameters:
 
 | Parameter                            | Required | Description                                                                                                        |
@@ -37,6 +49,11 @@ summarizes the historical data it parsed — one row per sprint, newest first,
 showing items resolved, story points, last resolved date, a recency rank, and
 whether that sprint is included in the simulation's sampling pool. The user
 reviews this summary and confirms before running the simulation.
+
+For both data sources, each distinct Iteration path is one sprint, named after
+the path without its first (project) part, e.g. `Release 1\Sprint 1`. Sprints
+with the same name in different branches stay apart. A path with a single part,
+such as work directly on the project's root iteration, is kept whole.
 
 Every sprint has a checkbox: checked sprints are sampled. Untick any sprint
 that isn't representative (holidays, an incident, low capacity, an outlier).
@@ -72,7 +89,7 @@ The uploaded file must contain one worksheet with these columns:
 | Column Name        | Data Type | Mandatory | Notes                                                                                                   |
 | ------------------ | --------- | --------- | ------------------------------------------------------------------------------------------------------- |
 | **State**          | String    | **Yes**   | Only rows where State is `Resolved`, `Done`, or `Closed` (case-sensitive) count toward a sprint         |
-| **Iteration Path** | String    | **Yes**   | The sprint is derived from the last segment after `\`, e.g. `Project\Release 1\Sprint 12` → `Sprint 12` |
+| **Iteration Path** | String    | **Yes**   | The sprint is the path without its first part, e.g. `Project\Release 1\Sprint 12` → `Release 1\Sprint 12` |
 | **Resolved Date**  | Date      | **Yes**   | Used to determine each sprint's most recent completion date and recency rank. Format: `MM/dd/yyyy [hh:mm]` (time optional), e.g. `03/27/2025 14:30` |
 | **Story Points**   | Numeric   | **Yes**   | Defaults to 0 for rows where it's missing                                                               |
 
