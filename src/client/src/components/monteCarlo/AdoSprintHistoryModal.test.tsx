@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ADO_CONNECTION_KEY } from "../../lib/monteCarlo/constants";
@@ -43,6 +43,27 @@ function renderModal() {
 
 const projectSelect = () => screen.getByLabelText("Project");
 const submitButton = () => screen.getByRole("button", { name: /^(Load sprint history|Loading work items…)$/ });
+
+const addButton = () => screen.getByRole("button", { name: "Add" });
+const removeAllButton = () => screen.getByRole("button", { name: "Remove all" });
+const selectedPaths = () =>
+  within(screen.getByRole("group", { name: "Selected paths" }))
+    .queryAllByRole("listitem")
+    .map((item) => item.querySelector("span")?.textContent);
+const treeItem = (name: RegExp) => within(screen.getByRole("tree", { name: "Iteration path" })).getByRole("treeitem", { name });
+
+async function addPath(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await user.click(treeItem(name));
+  await user.click(addButton());
+}
+
+/** Connects and expands "Phase 1" so that its sprints can be picked. */
+async function connectAndExpand(user: ReturnType<typeof userEvent.setup>) {
+  await fillAndConnect(user);
+  await screen.findByRole("tree");
+  await user.click(treeItem(/^Phase 1/));
+  await user.keyboard("{ArrowRight}");
+}
 
 async function fillAndConnect(user: ReturnType<typeof userEvent.setup>, project = "Proj") {
   await user.selectOptions(projectSelect(), project);
@@ -106,7 +127,8 @@ describe("AdoSprintHistoryModal", () => {
     expect(screen.queryByRole("tree", { name: "Area path" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Path type" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Area path" })).not.toBeInTheDocument();
-    expect(screen.getByTestId("ado-selected-path")).toHaveTextContent("Select an Iteration path (child paths are included).");
+    expect(screen.getByTestId("ado-selected-path")).toHaveTextContent("Highlight an Iteration path and press Add (child paths are included).");
+    expect(screen.getByRole("group", { name: "Selected paths" })).toHaveTextContent("No paths added yet.");
     expect(screen.getByLabelText("Search Iteration path")).toBeInTheDocument();
   });
 
@@ -130,7 +152,7 @@ describe("AdoSprintHistoryModal", () => {
     expect(projectSelect()).toHaveValue("12");
   });
 
-  it("loads the sprint history for the picked Iteration path and hands it over", async () => {
+  it("loads the sprint history for the added Iteration paths, in order, and hands it over", async () => {
     const user = userEvent.setup();
     const fetchMock = mockFetch();
     const { onLoaded } = renderModal();
@@ -138,6 +160,8 @@ describe("AdoSprintHistoryModal", () => {
     const tree = await screen.findByRole("tree", { name: "Iteration path" });
     await user.click(within(tree).getByRole("treeitem", { name: /^Phase 1/ }));
     expect(screen.getByTestId("ado-selected-path")).toHaveTextContent("Proj\\Phase 1");
+    await user.click(addButton());
+    await addPath(user, /^Proj/);
     await user.click(submitButton());
     await vi.waitFor(() => expect(onLoaded).toHaveBeenCalledTimes(1));
     expect(onLoaded).toHaveBeenCalledWith(makeSprintHistory(), {
@@ -152,7 +176,7 @@ describe("AdoSprintHistoryModal", () => {
     expect(JSON.parse(String(init.body))).toEqual({
       source: "cloud",
       projectUrl: "https://dev.azure.com/org/Proj",
-      iterationPath: "Proj\\Phase 1",
+      iterationPaths: ["Proj\\Phase 1", "Proj"],
     });
   });
 
@@ -164,6 +188,7 @@ describe("AdoSprintHistoryModal", () => {
     const { onLoaded } = renderModal();
     await fillAndConnect(user);
     await user.click(within(await screen.findByRole("tree")).getByRole("treeitem", { name: /^Proj/ }));
+    await user.click(addButton());
     await user.click(submitButton());
     expect(submitButton()).toHaveTextContent("Loading work items…");
     expect(submitButton()).toBeDisabled();
@@ -190,6 +215,7 @@ describe("AdoSprintHistoryModal", () => {
     const { onLoaded, ui, rerender } = renderModal();
     await fillAndConnect(user);
     await user.click(within(await screen.findByRole("tree")).getByRole("treeitem", { name: /^Phase 1/ }));
+    await user.click(addButton());
     await user.click(submitButton());
     expect(signals).toHaveLength(1);
     rerender(ui(false));
@@ -205,5 +231,120 @@ describe("AdoSprintHistoryModal", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByTestId("ado-connect-backdrop"));
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it("appends the highlighted path with its full path and enables the submit button", async () => {
+    const user = userEvent.setup();
+    mockFetch();
+    renderModal();
+    await connectAndExpand(user);
+    await addPath(user, /^Sprint 02/);
+    await addPath(user, /^Phase 1/);
+    expect(selectedPaths()).toEqual(["Proj\\Phase 1\\Sprint 02", "Proj\\Phase 1"]);
+    expect(screen.getByText("2 of 20")).toBeInTheDocument();
+    expect(submitButton()).toBeEnabled();
+    // Focus stays in the tree although "Add" became disabled.
+    expect(treeItem(/^Phase 1/)).toHaveFocus();
+  });
+
+  it("a highlighted path alone does not enable the submit button", async () => {
+    const user = userEvent.setup();
+    mockFetch();
+    renderModal();
+    await connectAndExpand(user);
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it("'Add' is disabled without a highlighted path or when it is already listed", async () => {
+    const user = userEvent.setup();
+    mockFetch();
+    renderModal();
+    await fillAndConnect(user);
+    await screen.findByRole("tree");
+    expect(addButton()).toBeDisabled();
+    await user.click(treeItem(/^Phase 1/));
+    expect(addButton()).toBeEnabled();
+    await user.click(addButton());
+    expect(addButton()).toBeDisabled();
+  });
+
+  it("removes one path or all of them, keeping focus in the dialog", async () => {
+    const user = userEvent.setup();
+    mockFetch();
+    renderModal();
+    await connectAndExpand(user);
+    await addPath(user, /^Proj/);
+    await addPath(user, /^Phase 1/);
+    await addPath(user, /^Sprint 01/);
+    await user.click(screen.getByRole("button", { name: "Remove Proj\\Phase 1" }));
+    expect(selectedPaths()).toEqual(["Proj", "Proj\\Phase 1\\Sprint 01"]);
+    expect(screen.getByRole("button", { name: "Remove Proj\\Phase 1\\Sprint 01" })).toHaveFocus();
+    await user.click(removeAllButton());
+    expect(selectedPaths()).toEqual([]);
+    expect(submitButton()).toBeDisabled();
+    expect(removeAllButton()).toBeDisabled();
+    expect(treeItem(/^Sprint 01/)).toHaveFocus();
+  });
+
+  it("allows at most 20 paths and says so", async () => {
+    const user = userEvent.setup();
+    const children = Array.from({ length: 21 }, (_, i) => ({ name: `R${i + 1}.`, path: `Proj\\R${i + 1}.`, finishDate: "", children: [] }));
+    mockFetch({ connect: () => json(makeConnectResponse({ iterations: { name: "Proj", path: "Proj", finishDate: "", children } })) });
+    renderModal();
+    await fillAndConnect(user);
+    await screen.findByRole("tree");
+    // `getByTitle` + `fireEvent`: role queries over a growing list are too slow for 20 rounds.
+    const add = addButton();
+    for (const child of children.slice(0, 20)) {
+      fireEvent.click(screen.getByTitle(child.path));
+      fireEvent.click(add);
+    }
+    fireEvent.click(screen.getByTitle(children[20].path));
+    expect(selectedPaths()).toHaveLength(20);
+    expect(addButton()).toBeDisabled();
+    expect(screen.getByText("At most 20 paths can be selected.")).toBeInTheDocument();
+  });
+
+  it("picking another project clears the list", async () => {
+    const user = userEvent.setup();
+    mockFetch();
+    renderModal();
+    await fillAndConnect(user);
+    await screen.findByRole("tree");
+    await addPath(user, /^Phase 1/);
+    await user.selectOptions(projectSelect(), "12");
+    expect(screen.queryByRole("group", { name: "Selected paths" })).not.toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await screen.findByRole("tree");
+    expect(selectedPaths()).toEqual([]);
+  });
+
+  it("the list is empty when the modal is opened again", async () => {
+    const user = userEvent.setup();
+    mockFetch();
+    const { ui, rerender } = renderModal();
+    await fillAndConnect(user);
+    await screen.findByRole("tree");
+    await addPath(user, /^Phase 1/);
+    rerender(ui(false));
+    rerender(ui(true));
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await screen.findByRole("tree");
+    expect(selectedPaths()).toEqual([]);
+  });
+
+  it("the list cannot be changed while loading", async () => {
+    const user = userEvent.setup();
+    mockFetch({ history: () => new Promise<Response>(() => undefined) });
+    renderModal();
+    await fillAndConnect(user);
+    await screen.findByRole("tree");
+    await addPath(user, /^Phase 1/);
+    await user.click(treeItem(/^Proj/));
+    await user.click(submitButton());
+    expect(addButton()).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove Proj\\Phase 1" })).toBeDisabled();
+    expect(removeAllButton()).toBeDisabled();
   });
 });

@@ -29,6 +29,7 @@ async function loadFromAdo(user: ReturnType<typeof userEvent.setup>) {
   await user.selectOptions(within(dialog).getByLabelText("Project"), "Proj");
   await user.click(within(dialog).getByRole("button", { name: "Connect" }));
   await user.click(within(await screen.findByRole("tree", { name: "Iteration path" })).getByRole("treeitem", { name: /^Phase 1/ }));
+  await user.click(within(dialog).getByRole("button", { name: "Add" }));
   await user.click(within(dialog).getByRole("button", { name: "Load sprint history" }));
 }
 
@@ -99,7 +100,7 @@ describe("DataSourcePage", () => {
       source: "cloud",
       projectUrl: history.projectUrl,
       project: "MES Core",
-      iterationPath: "MES Core\\Release 11",
+      iterationPaths: ["MES Core\\Release 11"],
       fetchedAt: "2026-10-23T10:00:00Z",
       workItems: history.workItems,
     });
@@ -113,7 +114,7 @@ describe("DataSourcePage", () => {
     expect(JSON.parse(String(init.body))).toEqual({
       source: "cloud",
       projectUrl: "https://dev.azure.com/org/Proj",
-      iterationPath: "Proj\\Phase 1",
+      iterationPaths: ["Proj\\Phase 1"],
     });
   });
 

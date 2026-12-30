@@ -60,7 +60,7 @@ export function makeSprintHistory(overrides: Partial<AdoSprintHistory> = {}): Ad
   return {
     project: { id: "00000000-0000-0000-0000-000000000002", name: "MES Core" },
     projectUrl: "https://dev.azure.com/org/MES%20Core",
-    iterationPath: "MES Core\\Release 11",
+    iterationPaths: ["MES Core\\Release 11"],
     fetchedAt: "2026-10-23T10:00:00Z",
     workItems: [
       makeSprintWorkItem({ id: 101 }),
@@ -78,7 +78,7 @@ export const adoSource: Extract<DataSource, { kind: "azureDevOps" }> = {
   source: "cloud",
   projectUrl: "https://dev.azure.com/org/MES%20Core",
   project: "MES Core",
-  iterationPath: "MES Core\\Release 11",
+  iterationPaths: ["MES Core\\Release 11"],
   fetchedAt: "2026-10-23T10:00:00Z",
   workItems: makeSprintHistory().workItems,
 };

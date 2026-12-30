@@ -55,7 +55,7 @@ describe("api error messages", () => {
 describe("adoSprintHistory", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const REQ = { source: "onprem", projectUrl: "https://tfs.example.com/C/P", pat: "pat-1", iterationPath: "P\\Phase 1" } as const;
+  const REQ = { source: "onprem" as const, projectUrl: "https://tfs.example.com/C/P", pat: "pat-1", iterationPaths: ["P\\Phase 1"] };
 
   it("POSTs the JSON body (PAT in the body only) with the signal", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(makeSprintHistory()), { status: 200 }));

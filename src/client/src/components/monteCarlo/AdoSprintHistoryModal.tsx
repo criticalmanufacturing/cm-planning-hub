@@ -6,13 +6,19 @@ import type { AdoSprintHistory } from "../../lib/monteCarlo/types";
 
 const SCOPE_TYPES: AdoScopeTypes = ["iteration"];
 
-/** Loads the sprint history for the Iteration path picked in the modal. */
-const loadSprintHistory = ({ source, projectUrl, scopePath }: AdoScopedRequest, signal: AbortSignal): Promise<AdoSprintHistory> =>
-  adoSprintHistory({ source, projectUrl, iterationPath: scopePath }, signal);
+const MULTI_PATH = { max: 20 };
+
+/** Loads one sprint history for the Iteration paths added in the modal. */
+const loadSprintHistory = (
+  { source, projectUrl }: AdoScopedRequest,
+  signal: AbortSignal,
+  _name: string,
+  iterationPaths: string[],
+): Promise<AdoSprintHistory> => adoSprintHistory({ source, projectUrl, iterationPaths }, signal);
 
 /**
  * Monte Carlo's "Load from Azure DevOps" modal: the shared
- * {@link AdoConnectModal} with an Iteration-path-only picker, Monte Carlo's
+ * {@link AdoConnectModal} with an Iteration-path-only picker of up to 20 paths, Monte Carlo's
  * own remembered connection and `POST /api/ado/sprint-history` as the loader
  * ("Load sprint history"). There is no sync: the data is loaded once.
  */
@@ -35,6 +41,7 @@ export function AdoSprintHistoryModal({
       submitLabel="Load sprint history"
       scopeTypes={SCOPE_TYPES}
       connectionKey={ADO_CONNECTION_KEY}
+      multiPath={MULTI_PATH}
       onClose={onClose}
       load={loadSprintHistory}
       onLoaded={onLoaded}

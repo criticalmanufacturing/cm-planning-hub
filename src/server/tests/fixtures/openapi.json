@@ -314,7 +314,7 @@
     "/api/ado/sprint-history": {
       "post": {
         "summary": "Sprint History",
-        "description": "JSON `{source, projectUrl, pat?, iterationPath}`: the resolved User\nStories and Bugs under the chosen Iteration path, the Monte Carlo sprint\nhistory (its `workItems` are posted to /api/validate as\n`sprint_history_items`).\n\nValidated like `connect` (same messages, all failing fields together),\nplus \"Choose an Iteration path.\" for a missing or blank `iterationPath`.",
+        "description": "JSON `{source, projectUrl, pat?, iterationPaths}`: the resolved User\nStories and Bugs under the chosen Iteration paths, the Monte Carlo sprint\nhistory (its `workItems` are posted to /api/validate as\n`sprint_history_items`).\n\nValidated like `connect` (same messages, all failing fields together),\nplus the `iteration_path_errors` messages for `iterationPaths`.",
         "operationId": "sprint_history_api_ado_sprint_history_post",
         "requestBody": {
           "content": {
@@ -346,19 +346,22 @@
                     ],
                     "title": "Pat"
                   },
-                  "iterationPath": {
-                    "type": "string",
-                    "title": "Iterationpath"
+                  "iterationPaths": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "title": "Iterationpaths"
                   }
                 },
                 "type": "object",
                 "required": [
                   "source",
                   "projectUrl",
-                  "iterationPath"
+                  "iterationPaths"
                 ],
                 "title": "AdoSprintHistoryRequest",
-                "description": "The common part plus the chosen Iteration path, in the normalized node\npath form (e.g. `Proj\\Phase 1`)."
+                "description": "The common part plus the chosen Iteration paths, in the normalized node\npath form (e.g. `Proj\\Phase 1`)."
               }
             }
           },
@@ -1246,9 +1249,12 @@
             "type": "string",
             "title": "Projecturl"
           },
-          "iterationPath": {
-            "type": "string",
-            "title": "Iterationpath"
+          "iterationPaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Iterationpaths"
           },
           "fetchedAt": {
             "type": "string",
@@ -1273,7 +1279,7 @@
         "required": [
           "project",
           "projectUrl",
-          "iterationPath",
+          "iterationPaths",
           "fetchedAt",
           "workItems",
           "warnings"

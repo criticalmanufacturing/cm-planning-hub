@@ -235,7 +235,7 @@ class FakeAdo:
         missing_fields: other field reference names that don't exist (same
             behavior as a missing size field).
         wiql_ids: ids the WIQL returns regardless of the query; by default the
-            query is evaluated over `work_items`: its `UNDER` clause, its
+            query is evaluated over `work_items`: its `UNDER` clauses (any of them), its
             `[System.WorkItemType] IN (…)` list and its `[System.State] IN
             (…)` list (without one, "not Removed"), ascending id.
     """
@@ -313,8 +313,7 @@ class FakeAdo:
         if self.wiql_ids is not None:
             ids = self.wiql_ids
         else:
-            match = _UNDER.search(query)
-            field, path = match.group(1), match.group(2).replace("''", "'").lower()
+            scopes = [(field, path.replace("''", "'").lower()) for field, path in _UNDER.findall(query)]
             types = _quoted_list(_TYPES.search(query).group(1))
             states = _STATES.search(query)
             ids = sorted(
@@ -326,7 +325,7 @@ class FakeAdo:
                     if states
                     else item["fields"]["System.State"] != "Removed"
                 )
-                and _under(item["fields"][field].lower(), path)
+                and any(_under(item["fields"][field].lower(), path) for field, path in scopes)
             )
         return {"queryType": "flat", "workItems": [{"id": i, "url": f"https://fake/{i}"} for i in ids]}
 

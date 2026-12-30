@@ -140,6 +140,7 @@ async function loadSource(user: User, source: Source) {
     await user.click(within(dialog).getByRole("button", { name: "Connect" }));
     const tree = await within(dialog).findByRole("tree", { name: "Iteration path" }, FIND);
     await user.click(within(tree).getByRole("treeitem", { name: /^Phase 1/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
     await user.click(within(dialog).getByRole("button", { name: "Load sprint history" }));
   }
   await waitFor(() => expect(location()).toBe("/monte-carlo/input"), FIND);
@@ -334,8 +335,7 @@ describe("Monte Carlo – choosing the sampled sprints (full app)", () => {
   }, FLOW_TIMEOUT_MS);
 });
 
-// QA: sprints of both sources are named by their Iteration path
-// (plans/monte-carlo-multiple-iteration-paths, R4), so names hold backslashes.
+// Sprints of both sources are named by their Iteration path, so names hold backslashes.
 describe("Monte Carlo – sprints of different branches (full app)", () => {
   const NAMES = ["Proj", "Release 1\\Sprint 1", "Release 2\\Sprint 1"];
   let posted: SimulateBody | undefined;
@@ -371,7 +371,7 @@ describe("Monte Carlo – sprints of different branches (full app)", () => {
     window.localStorage.clear();
   });
 
-  it.each<Source>(["Excel", "Azure DevOps"])("%s source: excludes one of two same-named sprints, keeps that across Results and posts the full names (S16, S19)", async (source) => {
+  it.each<Source>(["Excel", "Azure DevOps"])("%s source: excludes one of two same-named sprints, keeps that across Results and posts the full names", async (source) => {
     const user = userEvent.setup();
     renderApp();
     await loadSource(user, source);

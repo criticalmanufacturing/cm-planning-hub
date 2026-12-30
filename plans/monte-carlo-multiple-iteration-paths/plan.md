@@ -59,7 +59,7 @@ None.
 - For Phase 2: the server tests need `requirements.txt` installed in a venv.
 
 ## Phase 2: Select several Iteration paths
-Status: Not started
+Status: Complete
 Covers: R1, R2, R3
 
 ### API Changes
@@ -98,34 +98,34 @@ None.
 
 Server (`app/api/features/ado/sprint_history.py`):
 
-- [ ] Replace `iteration_path` by `iteration_paths` in the request and response
+- [x] Replace `iteration_path` by `iteration_paths` in the request and response
   models and `iteration_path_errors` (messages above, limit constant 20).
-- [ ] `wiql_query` takes the paths and builds one parenthesised
+- [x] `wiql_query` takes the paths and builds one parenthesised
   `[System.IterationPath] UNDER '…' OR …` clause, escaping quotes.
-- [ ] `fetch_sprint_history`: resolve and dedupe the paths, fail on unknown
+- [x] `fetch_sprint_history`: resolve and dedupe the paths, fail on unknown
   ones, and add the empty-path warnings (an item belongs to a path when its
   iteration equals it or starts with `path\`, ignoring case).
-- [ ] Make the WIQL fake in `tests/ado_fakes.py` evaluate the `OR`ed `UNDER`
+- [x] Make the WIQL fake in `tests/ado_fakes.py` evaluate the `OR`ed `UNDER`
   clauses; update the sprint-history tests and `tests/fixtures/openapi.json`.
 
 Client:
 
-- [ ] `components/ado/AdoConnectModal.tsx`: optional `multiPath: {max}` prop.
+- [x] `components/ado/AdoConnectModal.tsx`: optional `multiPath: {max}` prop.
   When set, show `PathTree` with an "Add" button and, beside it, a "Selected
   paths" list with a remove button per entry (accessible name includes the
   path), "Remove all", a count and the limit message; two columns stacking on
   narrow screens, wider dialog. Submit needs a non-empty list; `load` receives
   the list as an extra argument. Clear it wherever `scopePath` is cleared, and
   disable its controls while busy. Release Plan behavior stays unchanged.
-- [ ] `AdoSprintHistoryModal.tsx`: pass `multiPath={{ max: 20 }}` and send
+- [x] `AdoSprintHistoryModal.tsx`: pass `multiPath={{ max: 20 }}` and send
   `iterationPaths`.
-- [ ] `lib/monteCarlo/types.ts`, `api.ts`, `DataSourcePage.tsx`: use
+- [x] `lib/monteCarlo/types.ts`, `api.ts`, `DataSourcePage.tsx`: use
   `iterationPaths` in the request, response and `DataSource`.
-- [ ] `DataSourceCard.tsx`: list every path ("Iteration Path" / "Iteration
+- [x] `DataSourceCard.tsx`: list every path ("Iteration Path" / "Iteration
   Paths" heading).
-- [ ] Update the Data Source page card text, `HelpModal.tsx`,
+- [x] Update the Data Source page card text, `HelpModal.tsx`,
   `docs/monte-carlo.md` and `docs/architecture.md` for multiple paths.
-- [ ] Unit tests for the modal (S1–S8, and single mode unchanged), the card and
+- [x] Unit tests for the modal (S1–S8, and single mode unchanged), the card and
   the route (S9–S14); update the existing Monte Carlo ADO tests and fixtures.
 
 ### Verification Plan
@@ -135,7 +135,22 @@ Client:
   work item's own field.
 
 ### Phase Summary
-_(write when phase completes)_
+- Server: `sprint_history.py` takes and returns `iterationPaths` (limit 20,
+  one `OR`ed WIQL clause, `resolve_paths` / `empty_paths`). The limit counts
+  entries as sent, before repeats are dropped.
+- Client: `AdoConnectModal` has an optional `multiPath` mode with the new
+  `SelectedPaths.tsx`; `load` receives the paths as a fourth argument. In that
+  mode `scopePath` holds the first path, and the line under the tree reads
+  "Highlighted: …".
+- Verification (2026-12-30): client build and 1152 tests pass; server 1673
+  passed, 116 skipped, only the 3 failures recorded in Phase 1; the grep shows
+  only the work item's `iterationPath`. The two edited database test files ran
+  against Postgres: 28 passed, 2 MCP auth tests failed, also on a clean HEAD.
+  Layout checked at 1280px and 390px with a mocked API. Real Azure DevOps and
+  the docker compose stack not tried.
+- QA: no Blocker or Major findings, one cycle. Open minor findings: one short
+  toast per empty path piles up with many paths; an added path is not announced
+  to screen readers, and the limit message is not linked to "Add".
 
 ## Phase 3: Name Excel sprints by full path
 Status: Complete

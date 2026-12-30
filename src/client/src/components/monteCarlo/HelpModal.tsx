@@ -54,10 +54,13 @@ export function HelpModal({ open, onClose }: { open: boolean; onClose: () => voi
               <strong>Load from Azure DevOps</strong> connects to one of the Azure DevOps
               projects you configured in <strong>Settings</strong> (its project URL and a
               Personal Access Token with the <strong>Work Items (Read)</strong> scope, stored
-              encrypted on the server). Pick an Iteration Path: the User Stories and Bugs under it
-              (child paths included) in state <code className={code}>Resolved</code>,{" "}
+              encrypted on the server). Highlight an Iteration Path and press <strong>Add</strong>;
+              repeat to collect up to 20 paths in &ldquo;Selected paths&rdquo; (remove them one by one
+              or with <strong>Remove all</strong>). The User Stories and Bugs under any of them
+              (child paths included, each counted once) in state <code className={code}>Resolved</code>,{" "}
               <code className={code}>Done</code> or <code className={code}>Closed</code> are loaded
-              once as the sprint history, grouped by their own iteration.
+              once as the sprint history, grouped by their own iteration. A selected path without
+              resolved work is reported as a warning.
             </p>
             <p className="mt-2">
               With either data source, each sprint is named after its full Iteration path without

@@ -47,7 +47,7 @@ export function DataSourcePage() {
       source: connection.source,
       projectUrl: history.projectUrl,
       project: history.project.name,
-      iterationPath: history.iterationPath,
+      iterationPaths: history.iterationPaths,
       fetchedAt: history.fetchedAt,
       workItems: history.workItems,
     });
@@ -68,7 +68,7 @@ export function DataSourcePage() {
               <span className="text-lg font-semibold">Load from Azure DevOps</span>
             </span>
             <span className="text-sm text-fg-muted">
-              Connect to an Azure DevOps project and load the resolved User Stories and Bugs under an Iteration path.
+              Connect to an Azure DevOps project and load the resolved User Stories and Bugs under one or more Iteration paths.
             </span>
           </button>
         </li>

@@ -62,8 +62,8 @@ export interface ErrorResponse {
 
 /** `POST /api/ado/sprint-history` request. The SPA does not send the PAT: the server uses the signed-in user's stored one (Settings). */
 export interface AdoSprintHistoryRequest extends AdoConnectionRequest {
-  /** Normalized Iteration path (`Proj\Phase 1`); matched case-insensitively, children included. */
-  iterationPath: string;
+  /** 1 to 20 Iteration paths (`Proj\Phase 1`); matched case-insensitively, children included. */
+  iterationPaths: string[];
 }
 
 /** A resolved User Story or Bug as returned by the sprint-history route (ascending id). */
@@ -86,7 +86,8 @@ export interface AdoSprintHistory {
   project: AdoProjectInfo;
   /** Canonical project URL. */
   projectUrl: string;
-  iterationPath: string;
+  /** The loaded paths as spelled in the tree, in request order. */
+  iterationPaths: string[];
   /** Server UTC time, ISO with `Z`. */
   fetchedAt: string;
   workItems: AdoSprintWorkItem[];
@@ -111,7 +112,7 @@ export type DataSource =
       projectUrl: string;
       /** Canonical project name. */
       project: string;
-      iterationPath: string;
+      iterationPaths: string[];
       fetchedAt: string;
       workItems: AdoSprintWorkItem[];
     };

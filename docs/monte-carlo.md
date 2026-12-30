@@ -17,6 +17,18 @@ Confirm or Results page sends you back to `/monte-carlo`.
 
 Initially the user selects the data source: an Excel file containing an extract of the sprints historical data or a direct connection to Azure DevOps, using a project and __Personal Access Token__ saved in **Settings**.
 
+When loading from Azure DevOps, pick a project and press **Connect**, then build
+the **Selected paths** list: highlight an Iteration path in the tree and press
+**Add**. You can add up to 20 paths, remove them one by one or with **Remove
+all**, and then press **Load sprint history**.
+
+- Child paths are included. Selecting a parent and one of its children is
+  allowed; each work item is counted once.
+- A selected path with no resolved User Stories or Bugs is reported as a
+  warning. The load fails only if all of them are empty, or if a path no longer
+  exists.
+- The list starts empty every time the dialog is opened.
+
 The user then must fill in the simulation parameters:
 
 | Parameter                            | Required | Description                                                                                                        |
