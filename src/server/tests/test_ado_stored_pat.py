@@ -120,12 +120,6 @@ def test_resolve_pat_is_skipped_when_the_request_has_a_pat():
     assert session.statements == []
 
 
-def test_resolve_pat_without_a_user_does_not_query():
-    session = FakeSession([saved_token()])
-    assert asyncio.run(resolve_pat(request_of(), SETTINGS, session, None)) is None
-    assert session.statements == []
-
-
 def test_resolve_pat_looks_up_the_users_pat_by_canonical_url():
     session = FakeSession([saved_token()])
     request = request_of(projectUrl=URL.upper() + "/")
@@ -171,12 +165,6 @@ def test_connect_with_no_pat_and_nothing_saved_is_422_with_the_clear_message():
     assert response.status_code == 422
     assert errors_of(response) == [PAT_OR_SAVED_REQUIRED]
     assert fake.requests == []
-
-
-def test_connect_without_a_signed_in_user_cannot_use_saved_pats():
-    session = FakeSession([saved_token()])
-    response, fake = connect(body(), session, user_id=None)
-    assert errors_of(response) == [PAT_OR_SAVED_REQUIRED] and fake.requests == [] and session.statements == []
 
 
 def test_connect_with_an_unreadable_saved_pat_is_422_without_leaking_it():

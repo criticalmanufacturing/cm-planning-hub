@@ -101,11 +101,11 @@ async def pat_for_stored_connection(connection: dict[str, str], stored_project_n
     """The PAT the user saved for the stored plan's project URL.
 
     Raises:
-        ToolError: no signed-in user, no saved credential for that URL (the
+        ToolError: no saved credential for that URL (the
             message names the plan's project and lists the saved ones) or the
             stored PAT unusable.
     """
-    user_id = projects._user_id()
+    user_id = deps.current_user_id()
     settings = get_settings()
     try:
         async with deps.db_session() as session:

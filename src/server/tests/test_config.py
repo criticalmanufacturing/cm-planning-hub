@@ -42,7 +42,9 @@ def test_settings_invalid_timeout_falls_back_to_default(raw):
 def test_settings_from_process_environment(monkeypatch):
     monkeypatch.setenv("ADO_ALLOWED_HOSTS", "tfs.example.com")
     monkeypatch.setenv("ADO_TIMEOUT_SECONDS", "5")
-    monkeypatch.delenv("AUTH_ENABLED")  # conftest switches auth off for the suite; compare with the defaults
+    # conftest sets dummy sign-in settings for the suite; compare with the defaults
+    for name in ("OIDC_CLIENT_ID", "OIDC_METADATA_URL", "SESSION_SECRET", "PAT_ENCRYPTION_KEY", "PUBLIC_BASE_URL"):
+        monkeypatch.delenv(name)
     assert Settings.from_env() == Settings(ado_allowed_hosts=("tfs.example.com",), ado_timeout_seconds=5.0)
 
 
@@ -171,7 +173,6 @@ def test_invalid_description_max_chars_logs_warning(raw, caplog):
 
 def test_auth_defaults():
     settings = Settings.from_env({})
-    assert settings.auth_enabled is True
     assert settings.auth_allowed_email_domains == ()
     assert settings.session_max_age_seconds == DEFAULT_SESSION_MAX_AGE_SECONDS == 8 * 60 * 60
     assert (settings.oidc_client_id, settings.oidc_client_secret) == ("", "")
@@ -189,7 +190,6 @@ def test_auth_settings_are_read_from_the_environment():
             "OIDC_SCOPES": " openid   email ",
             "SESSION_SECRET": "s3",
             "PAT_ENCRYPTION_KEY": "key",
-            "AUTH_ENABLED": "false",
             "AUTH_ALLOWED_EMAIL_DOMAINS": " Example.com, @Foo.org ,, ",
             "SESSION_MAX_AGE_SECONDS": "60",
         }
@@ -198,7 +198,6 @@ def test_auth_settings_are_read_from_the_environment():
     assert settings.oidc_client_secret == "secret"
     assert settings.oidc_metadata_url == "https://idp/.well-known/openid-configuration"
     assert settings.oidc_scopes == "openid email"
-    assert settings.auth_enabled is False
     assert settings.auth_allowed_email_domains == ("example.com", "foo.org")
     assert settings.session_max_age_seconds == 60
 
@@ -219,8 +218,10 @@ def test_invalid_session_max_age_falls_back_to_default(raw):
     assert Settings.from_env({"SESSION_MAX_AGE_SECONDS": raw}).session_max_age_seconds == DEFAULT_SESSION_MAX_AGE_SECONDS
 
 
-def test_invalid_auth_enabled_stays_enabled():
-    assert Settings.from_env({"AUTH_ENABLED": "maybe"}).auth_enabled is True
+def test_a_leftover_auth_switch_in_the_environment_is_ignored():
+    settings = Settings.from_env({"AUTH_ENABLED": "false"})
+    assert settings == Settings.from_env({})
+    assert not hasattr(settings, "auth_enabled") and settings.auth_config_errors()
 
 
 def test_auth_secrets_are_not_in_repr():
@@ -242,10 +243,10 @@ def test_auth_config_errors_lists_every_missing_secret():
 
 def test_auth_config_errors_requires_the_metadata_url_and_has_no_default():
     errors = Settings.from_env({"OIDC_METADATA_URL": "  "}).auth_config_errors()
-    assert "OIDC_METADATA_URL is required when AUTH_ENABLED is true." in errors
+    assert "OIDC_METADATA_URL is required." in errors
 
 
-def test_auth_config_errors_empty_when_configured_or_disabled():
+def test_auth_config_errors_empty_when_configured():
     configured = {
         "OIDC_CLIENT_ID": "a",
         "OIDC_METADATA_URL": "https://idp/.well-known/openid-configuration",
@@ -254,7 +255,6 @@ def test_auth_config_errors_empty_when_configured_or_disabled():
         "PUBLIC_BASE_URL": "https://hub.example.com",
     }
     assert Settings.from_env(configured).auth_config_errors() == []
-    assert Settings.from_env({"AUTH_ENABLED": "false"}).auth_config_errors() == []
 
 
 @pytest.mark.parametrize(

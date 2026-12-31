@@ -24,10 +24,9 @@ class ReleasePlanRow(Base):
     project_type: Mapped[str] = mapped_column(Text, nullable=False)
     project_name: Mapped[str] = mapped_column(Text, nullable=False)
     state: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    # NULL = unowned: visible to every signed-in user (boards that predate
-    # users, or created through MCP). SET NULL keeps a deleted user's boards.
-    owner_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    # The user the board belongs to; deleting the user deletes their boards.
+    owner_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
     __table_args__ = (

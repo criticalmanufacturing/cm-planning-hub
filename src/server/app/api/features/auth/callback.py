@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.shared.auth.dependencies import SESSION_USER_KEY
-from app.api.shared.auth.oidc import _require_enabled, get_oidc_client
+from app.api.shared.auth.oidc import get_oidc_client
 from app.core.auth import AuthError, profile_from_claims, upsert_user
 from app.core.config import Settings, get_settings
 from app.core.db import get_session
@@ -36,7 +36,6 @@ async def callback(
     ID token signature, `iss`, `aud`, `exp` and `nonce`), require an
     email in an allowed domain, upsert the user and store only its id in a
     fresh session. Every failure redirects to `/login?error=<code>`."""
-    _require_enabled(settings)
     try:
         token = await oidc.authorize_access_token(request)
 

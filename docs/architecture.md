@@ -123,7 +123,7 @@ One PostgreSQL database, always named `planninghub`. The models are in
 
 ```text
 users 1 ──── * ado_credentials   (deleted with the user)
-users 1 ──── * release_plans     (kept, unowned, when the user is deleted)
+users 1 ──── * release_plans     (deleted with the user)
 ```
 
 **`users`**: a signed-in OIDC account, upserted by `sub` at every login.
@@ -154,7 +154,7 @@ users 1 ──── * release_plans     (kept, unowned, when the user is delete
 | `name` | Plan name, 1 to 200 characters; not unique. |
 | `project_type`, `project_name` | `onprem` or `cloud`, and the project; never change after creation. |
 | `state` | The whole board as `jsonb`, up to 5 MiB. |
-| `owner_id` | Owner, nullable; `ON DELETE SET NULL`. |
+| `owner_id` | Owner, required; `ON DELETE CASCADE`. |
 | `created_at`, `updated_at` | The list is sorted by `updated_at`, newest first. |
 
 Decisions:
@@ -163,7 +163,7 @@ Decisions:
   whole, and its structure belongs to the client. The REST API checks only the
   `schema` marker (`release-planner-features`), the size and characters
   PostgreSQL cannot store.
-- **Visibility.** A user sees their own plans and the unowned ones. A plan
+- **Visibility.** A user sees only their own plans. A plan
   that belongs to someone else answers like an unknown id (404).
 - **Last write wins.** There is no locking or version check.
 - **Migrations run at startup** (`DB_MIGRATE_ON_STARTUP`), waiting up to
@@ -238,8 +238,7 @@ Decisions:
   fills in titles, states, sizes, iteration paths and descriptions from Azure
   DevOps, so the agent never retypes them.
 - **No tool takes a PAT or a URL.** The agent names one of the user's saved
-  projects and the server looks up the URL and PAT. This needs sign-in, so
-  these tools fail when `AUTH_ENABLED` is false.
+  projects and the server looks up the URL and PAT.
 - **Strict validation.** Unknown keys and wrong types are rejected and all
   errors are reported at once. Nothing is stored when any step fails.
 - **Update is a full replace.** Features missing from `assignments` become
@@ -303,8 +302,8 @@ client's `normalizePlan` would. Change both sides together.
 
 **Configuration**
 
-The server refuses to start when authentication is on and a required variable
-is missing or invalid.
+Sign-in is always required. The server refuses to
+start when a required variable is missing or invalid.
 
 | Variable | Meaning |
 | --- | --- |
@@ -319,7 +318,6 @@ is missing or invalid.
 | `PUBLIC_BASE_URL` | Required. Public origin without a trailing slash. Register `<PUBLIC_BASE_URL>/api/auth/callback` as a redirect URI of the OIDC client. |
 | `AUTH_ALLOWED_EMAIL_DOMAINS` | Optional comma-separated e-mail domains; empty accepts any account the provider accepts. |
 | `SESSION_MAX_AGE_SECONDS` | Session lifetime; default 28800 (8 hours). |
-| `AUTH_ENABLED` | Default `true`. `false` turns login off, for local development and tests only; `/api/mcp` is then open and plans are unowned. |
 | `FORWARDED_ALLOW_IPS` | Proxies whose `X-Forwarded-*` headers uvicorn trusts. |
 
 ## Client side

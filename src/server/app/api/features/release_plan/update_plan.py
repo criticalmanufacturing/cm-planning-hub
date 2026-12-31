@@ -17,7 +17,7 @@ async def update_plan(
     plan_id: int,
     request: Request,
     session: AsyncSession = Depends(get_session),
-    user_id: int | None = Depends(require_user),
+    user_id: int = Depends(require_user),
 ):
     """JSON `{name, state}`; extra keys are ignored. Last write wins. 404 for a
     plan owned by someone else."""

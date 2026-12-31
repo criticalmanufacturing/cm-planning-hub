@@ -9,12 +9,12 @@ from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
 from app.main import app
+from mcp_helpers import signed_in_mcp
 
 
 @pytest.fixture()
 def env(monkeypatch):
     get_settings.cache_clear()
-    monkeypatch.setenv("AUTH_ENABLED", "false")  # no OIDC credentials in tests
     yield monkeypatch
     get_settings.cache_clear()
 
@@ -54,7 +54,7 @@ def test_lifespan_can_run_twice_on_the_same_app(env):
 
 def test_mcp_initialize_answers_200_without_redirect(env):
     env.setenv("DB_MIGRATE_ON_STARTUP", "false")
-    with TestClient(app, base_url="http://localhost") as client:
+    with signed_in_mcp(), TestClient(app, base_url="http://localhost") as client:
         response = client.post("/api/mcp", json=MCP_INITIALIZE, headers=MCP_HEADERS, follow_redirects=False)
     assert response.status_code == 200
     assert response.json()["result"]["serverInfo"]["name"] == "Planning Hub Release Plan"
@@ -63,7 +63,7 @@ def test_mcp_initialize_answers_200_without_redirect(env):
 
 def test_mcp_refuses_a_host_that_is_not_allowed(env):
     env.setenv("DB_MIGRATE_ON_STARTUP", "false")
-    with TestClient(app, base_url="http://evil.example") as client:
+    with signed_in_mcp(), TestClient(app, base_url="http://evil.example") as client:
         response = client.post("/api/mcp", json=MCP_INITIALIZE, headers=MCP_HEADERS)
     assert response.status_code == 421
 
@@ -72,32 +72,34 @@ def test_mcp_without_lifespan_answers_503():
     assert TestClient(app).post("/api/mcp", json=MCP_INITIALIZE, headers=MCP_HEADERS).status_code == 503
 
 
-def test_lifespan_refuses_to_start_when_auth_secrets_are_missing(env):
+REQUIRED_SETTINGS = ("OIDC_CLIENT_ID", "OIDC_METADATA_URL", "SESSION_SECRET", "PAT_ENCRYPTION_KEY", "PUBLIC_BASE_URL")
+
+
+def test_lifespan_refuses_to_start_naming_every_missing_setting(env):
     env.setenv("DB_MIGRATE_ON_STARTUP", "false")
-    env.setenv("AUTH_ENABLED", "true")
-    for name in ("OIDC_CLIENT_ID", "OIDC_METADATA_URL", "OIDC_CLIENT_SECRET", "SESSION_SECRET", "PAT_ENCRYPTION_KEY", "PUBLIC_BASE_URL"):
+    for name in (*REQUIRED_SETTINGS, "OIDC_CLIENT_SECRET"):
         env.delenv(name, raising=False)
-    with pytest.raises(RuntimeError, match="OIDC_CLIENT_ID is required"):
+    with pytest.raises(RuntimeError) as excinfo:
         with TestClient(app):
             pass
+    for name in REQUIRED_SETTINGS:
+        assert f"{name} is required." in str(excinfo.value)
 
 
 def test_lifespan_refuses_to_start_without_the_oidc_metadata_url(env):
     env.setenv("DB_MIGRATE_ON_STARTUP", "false")
-    env.setenv("AUTH_ENABLED", "true")
     env.setenv("OIDC_CLIENT_ID", "env-auth")
     env.setenv("OIDC_METADATA_URL", "  ")
     env.setenv("SESSION_SECRET", "s" * 32)
     env.setenv("PAT_ENCRYPTION_KEY", Fernet.generate_key().decode())
     env.setenv("PUBLIC_BASE_URL", "http://localhost:8080")
-    with pytest.raises(RuntimeError, match="OIDC_METADATA_URL is required when AUTH_ENABLED is true"):
+    with pytest.raises(RuntimeError, match="OIDC_METADATA_URL is required"):
         with TestClient(app):
             pass
 
 
 def test_lifespan_starts_with_auth_fully_configured(env):
     env.setenv("DB_MIGRATE_ON_STARTUP", "false")
-    env.setenv("AUTH_ENABLED", "true")
     env.setenv("OIDC_CLIENT_ID", "env-auth")
     env.setenv("OIDC_METADATA_URL", "https://idp.example.com/.well-known/openid-configuration")
     env.setenv("SESSION_SECRET", "s" * 32)
@@ -107,9 +109,8 @@ def test_lifespan_starts_with_auth_fully_configured(env):
         assert client.get("/api/health").status_code == 200
 
 
-def _enable_auth(env) -> None:
+def _configure_sign_in(env) -> None:
     env.setenv("DB_MIGRATE_ON_STARTUP", "false")
-    env.setenv("AUTH_ENABLED", "true")
     env.setenv("OIDC_CLIENT_ID", "env-auth")
     env.setenv("OIDC_METADATA_URL", "https://idp.example.com/.well-known/openid-configuration")
     env.setenv("SESSION_SECRET", "s" * 32)
@@ -117,8 +118,11 @@ def _enable_auth(env) -> None:
     env.setenv("PUBLIC_BASE_URL", "http://localhost:8080")
 
 
-def test_mcp_requires_a_bearer_token_when_auth_is_enabled(env):
-    _enable_auth(env)
+@pytest.mark.parametrize("leftover", [None, "false"])
+def test_mcp_requires_a_bearer_token_whatever_the_environment_says(env, leftover):
+    _configure_sign_in(env)
+    if leftover:
+        env.setenv("AUTH_ENABLED", leftover)
     with TestClient(app, base_url="http://localhost") as client:
         response = client.post("/api/mcp", json=MCP_INITIALIZE, headers=MCP_HEADERS, follow_redirects=False)
     assert response.status_code == 401
@@ -129,7 +133,7 @@ def test_mcp_requires_a_bearer_token_when_auth_is_enabled(env):
     assert "set-cookie" not in response.headers
 
 
-def test_mcp_accepts_a_verified_bearer_token_when_auth_is_enabled(env):
+def test_mcp_accepts_a_verified_bearer_token(env):
     from app.mcp_server.shared import deps
 
     class AcceptAll:
@@ -139,7 +143,7 @@ def test_mcp_accepts_a_verified_bearer_token_when_auth_is_enabled(env):
     async def upsert(session, profile):
         return SimpleNamespace(id=5)
 
-    _enable_auth(env)
+    _configure_sign_in(env)
     env.setattr("app.mcp_server.auth.upsert_user", upsert)
     env.setattr(deps, "_session_provider", lambda: _NullSession())
     headers = {**MCP_HEADERS, "Authorization": "Bearer t"}
@@ -160,7 +164,6 @@ class _NullSession:
 
 def test_lifespan_refuses_to_start_with_an_invalid_pat_encryption_key(env):
     env.setenv("DB_MIGRATE_ON_STARTUP", "false")
-    env.setenv("AUTH_ENABLED", "true")
     env.setenv("OIDC_CLIENT_ID", "env-auth")
     env.setenv("OIDC_METADATA_URL", "https://idp.example.com/.well-known/openid-configuration")
     env.setenv("SESSION_SECRET", "s" * 32)

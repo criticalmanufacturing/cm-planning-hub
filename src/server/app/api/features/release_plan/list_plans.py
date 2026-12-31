@@ -24,9 +24,9 @@ class PlanListResponse(BaseModel):
 async def list_plans(
     page: int = Query(1, ge=1),
     session: AsyncSession = Depends(get_session),
-    user_id: int | None = Depends(require_user),
+    user_id: int = Depends(require_user),
 ):
-    """One page of the user's visible plans (own and unowned), most recently updated first."""
+    """One page of the user's own plans, most recently updated first."""
     items, total = await plans.list_plans(session, page, user_id)
     return PlanListResponse(
         items=[PlanSummary.model_validate(item, from_attributes=True) for item in items],

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.features.settings.schemas import AdoCredentialResponse
 from app.api.shared.auth.dependencies import require_user
 from app.api.shared.settings.credentials import to_response
-from app.api.shared.settings.errors import ERROR_RESPONSES, _user
+from app.api.shared.settings.errors import ERROR_RESPONSES
 from app.core import credentials
 from app.core.config import Settings, get_settings
 from app.core.db import get_session
@@ -20,11 +20,11 @@ class AdoCredentialListResponse(BaseModel):
 async def list_credentials(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
-    user_id: int | None = Depends(require_user),
+    user_id: int = Depends(require_user),
 ):
     """The user's saved credentials; `hasPat` is always true, the PAT is never
     returned (only `patLast4`, null for short or unreadable PATs)."""
-    rows = await credentials.list_credentials(session, _user(user_id))
+    rows = await credentials.list_credentials(session, user_id)
     return AdoCredentialListResponse(items=[to_response(row, settings, AdoCredentialResponse) for row in rows])
 
 

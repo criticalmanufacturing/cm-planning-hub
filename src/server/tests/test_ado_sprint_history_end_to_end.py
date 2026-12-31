@@ -129,7 +129,6 @@ def client(monkeypatch, fake):
     get_settings.cache_clear()
     patch = TransportPatch(fake)
     monkeypatch.setattr(ado_http.httpx, "AsyncClient", patch)
-    app.dependency_overrides.clear()
     yield TestClient(app)
     get_settings.cache_clear()
     assert all(c.is_closed for c in patch.clients)

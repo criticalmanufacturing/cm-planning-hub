@@ -68,7 +68,7 @@ docker compose down
 docker compose down -v           # deletes the volumes (database)
 ```
 
-The variables are described in
+Sign-in is always required. The variables are described in
 [Authentication](docs/architecture.md#authentication).
 
 The client container listens on 8080 (non-root nginx) and reaches the
@@ -126,8 +126,13 @@ docker compose up -d postgres
 # DB settings: DB_HOST (default localhost), DB_PORT (5432), DB_USER, DB_PASSWORD;
 # the database name is always planninghub. Migrations run at startup
 # (DB_MIGRATE_ON_STARTUP=true, waiting up to DB_STARTUP_TIMEOUT_SECONDS=60).
+# Sign-in settings: all required, and not read from .env here, so export them.
+# PUBLIC_BASE_URL is the address you open in the browser (the Vite one below).
 cd src/server
 export DB_USER=planninghub DB_PASSWORD=planninghub
+export OIDC_METADATA_URL=<discovery document URL> OIDC_CLIENT_ID=<client id>
+export SESSION_SECRET=<sessionSecret> PAT_ENCRYPTION_KEY=<fernetKey>
+export PUBLIC_BASE_URL=http://localhost:5173
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 

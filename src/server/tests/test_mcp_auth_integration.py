@@ -50,7 +50,7 @@ def auth_env(monkeypatch):
     from cryptography.fernet import Fernet
 
     for key, value in {
-        "AUTH_ENABLED": "true", "OIDC_CLIENT_ID": "planning-hub", "OIDC_METADATA_URL": "https://idp.example.com/m",
+        "OIDC_CLIENT_ID": "planning-hub", "OIDC_METADATA_URL": "https://idp.example.com/m",
         "SESSION_SECRET": "s" * 40, "PAT_ENCRYPTION_KEY": Fernet.generate_key().decode(),
         "PUBLIC_BASE_URL": "http://localhost",
     }.items():
@@ -130,21 +130,15 @@ def test_domain_not_allowed_is_403(running, monkeypatch):
     assert "www-authenticate" not in response.headers
 
 
-def test_auth_disabled_keeps_the_endpoint_open(monkeypatch):
-    monkeypatch.setenv("DB_MIGRATE_ON_STARTUP", "false")
-    monkeypatch.setenv("AUTH_ENABLED", "false")
-    get_settings.cache_clear()
-    try:
-        with TestClient(app, base_url="http://localhost") as client:
-            assert client.post("/api/mcp", json=INIT, headers=HEADERS).status_code == 200
-    finally:
-        get_settings.cache_clear()
+def assert_no_bound_user():
+    with pytest.raises(RuntimeError):
+        deps.current_user_id()
 
 
 def test_user_contextvar_does_not_leak_after_a_request(running, stub, monkeypatch):
-    assert deps.current_user_id() is None
+    assert_no_bound_user()
     running.post("/api/mcp", json=INIT, headers=bearer("tok-nope"))
-    assert deps.current_user_id() is None
+    assert_no_bound_user()
 
 
 # --- ownership (PostgreSQL) ---------------------------------------------------
@@ -183,7 +177,7 @@ def seed(url, name, owner):
 
 
 @pytest.mark.db
-def test_users_see_own_and_unowned_plans_but_not_others(db_running):
+def test_users_see_only_their_own_plans(db_running):
     client, url = db_running
     # first call upserts ann (id 2) and bob (id 3); user 1 is the fixture's
     tool_call(client, "tok-ann", "list_release_plans", {})
@@ -191,17 +185,14 @@ def test_users_see_own_and_unowned_plans_but_not_others(db_running):
     run_sql(url, "SELECT 1")
     ann_plan = seed(url, "Ann plan", 2)
     bob_plan = seed(url, "Bob plan", 3)
-    shared = seed(url, "Shared", None)
 
     _, listing = tool_call(client, "tok-ann", "list_release_plans", {})
     names = {i["name"] for i in listing["items"]}
-    assert names == {"Ann plan", "Shared"}
+    assert names == {"Ann plan"}
 
     err, text = tool_call(client, "tok-ann", "get_release_plan", {"planId": bob_plan})
     assert err and "not found" in json.dumps(text).lower()
     err, _ = tool_call(client, "tok-ann", "get_release_plan", {"planId": ann_plan})
-    assert not err
-    err, _ = tool_call(client, "tok-bob", "get_release_plan", {"planId": shared})
     assert not err
     err, text = tool_call(client, "tok-bob", "get_release_plan", {"planId": ann_plan})
     assert err
@@ -272,19 +263,6 @@ def test_metadata_503_when_provider_is_down_and_recovers(running, idp, path):
     assert running.get(path).status_code == 200
 
 
-@pytest.mark.parametrize("path", META_PATHS)
-def test_metadata_404_when_auth_is_disabled(monkeypatch, path):
-    monkeypatch.setenv("DB_MIGRATE_ON_STARTUP", "false")
-    monkeypatch.setenv("AUTH_ENABLED", "false")
-    get_settings.cache_clear()
-    try:
-        with TestClient(app, base_url="http://localhost") as client:
-            response = client.get(path)
-        assert response.status_code == 404 and response.json()["errors"]
-    finally:
-        get_settings.cache_clear()
-
-
 def test_resource_is_not_derived_from_request_headers(running, idp):
     response = running.get(META_PATHS[0], headers={"Host": "evil.example", "X-Forwarded-Host": "evil.example"})
     assert response.json()["resource"] == "http://localhost/api/mcp"
@@ -315,7 +293,7 @@ def test_discovery_flow_401_challenge_to_metadata(running, idp):
 def test_token_with_resource_url_audience_is_accepted_but_other_audience_is_not():
     from app.core.config import Settings
 
-    s = Settings.from_env({"PUBLIC_BASE_URL": "http://localhost", "OIDC_CLIENT_ID": "ph", "AUTH_ENABLED": "false"})
+    s = Settings.from_env({"PUBLIC_BASE_URL": "http://localhost", "OIDC_CLIENT_ID": "ph"})
     assert auth.audience_matches({"aud": ["http://localhost/api/mcp"]}, s)
     assert not auth.audience_matches({"aud": "http://localhost/api"}, s)
     assert not auth.audience_matches({"aud": "http://localhost/api/mcp/"}, s)

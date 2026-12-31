@@ -6,7 +6,6 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.shared.errors import ApiError
-from app.core.config import Settings, get_settings
 from app.core.db import get_session
 from app.core.models import User
 
@@ -28,18 +27,14 @@ def session_user_id(request: Request) -> int | None:
 
 async def require_user(
     request: Request,
-    settings: Settings = Depends(get_settings),
     session: AsyncSession = Depends(get_session),
-) -> int | None:
-    """The signed-in user's id; 401 without a valid session. Returns None only
-    when `AUTH_ENABLED` is false (a server setting, never request-controlled).
+) -> int:
+    """The signed-in user's id; 401 without a valid session.
 
     The id comes from the signed cookie, and the user row must still exist
     (plans and credentials reference it): otherwise the session is cleared and
     the answer is 401. That costs one primary-key lookup per protected request.
     """
-    if not settings.auth_enabled:
-        return None
     user_id = session_user_id(request)
     if user_id is None:
         raise ApiError(401, "Authentication required.")
@@ -49,11 +44,11 @@ async def require_user(
     return user_id
 
 
-def require_csrf(request: Request, settings: Settings = Depends(get_settings)) -> None:
+def require_csrf(request: Request) -> None:
     """Require `X-Requested-With: planning-hub` on state-changing requests.
     A cross-site form or fetch cannot set it without a CORS preflight, which
     the server never grants; this adds to the `SameSite=Lax` cookie."""
-    if not settings.auth_enabled or request.method not in UNSAFE_METHODS:
+    if request.method not in UNSAFE_METHODS:
         return
     if request.headers.get(CSRF_HEADER) != CSRF_VALUE:
         raise ApiError(403, f"Missing {CSRF_HEADER} header.")

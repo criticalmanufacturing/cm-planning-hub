@@ -394,7 +394,7 @@
     "/api/plan": {
       "get": {
         "summary": "List Plans",
-        "description": "One page of the user's visible plans (own and unowned), most recently updated first.",
+        "description": "One page of the user's own plans, most recently updated first.",
         "operationId": "list_plans_api_plan_get",
         "parameters": [
           {

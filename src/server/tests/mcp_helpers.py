@@ -4,8 +4,9 @@ wrappers (no HTTP)."""
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from typing import Any
+from unittest import mock
 
 from mcp import Client
 from mcp.types import CallToolResult
@@ -13,6 +14,27 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.mcp_server.server import create_mcp_server
+from app.mcp_server.shared import deps
+
+# The id of the "Local developer" row the `clean_db` fixture inserts.
+LOCAL_USER_ID = 1
+
+
+@contextmanager
+def signed_in_mcp(user_id: int = LOCAL_USER_ID):
+    """Replace the MCP token check: every request to `/api/mcp` through the
+    real app runs as `user_id`, without a bearer token."""
+
+    class SignedIn:
+        def __init__(self, app):
+            self.app = app
+
+        async def __call__(self, scope, receive, send):
+            with deps.bind_user(user_id):
+                await self.app(scope, receive, send)
+
+    with mock.patch("app.main.McpAuthMiddleware", SignedIn):
+        yield
 
 
 def run_client(fn: Callable[[Client], Awaitable[Any]]) -> Any:

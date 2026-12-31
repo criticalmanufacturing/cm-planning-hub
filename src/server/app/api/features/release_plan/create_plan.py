@@ -14,7 +14,7 @@ from app.core.db import get_session
 
 
 async def create_plan(
-    request: Request, session: AsyncSession = Depends(get_session), user_id: int | None = Depends(require_user)
+    request: Request, session: AsyncSession = Depends(get_session), user_id: int = Depends(require_user)
 ):
     """JSON `{name, projectType, projectName, state}`; the plan is owned by the
     signed-in user. The body is read manually so the name/state 422s carry the

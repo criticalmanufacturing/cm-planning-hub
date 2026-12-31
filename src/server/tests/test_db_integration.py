@@ -57,17 +57,52 @@ def test_lifespan_migrates_empty_schema_to_head_and_is_idempotent(db_env, caplog
         with TestClient(app) as client:
             assert client.get("/api/health").status_code == 200
     assert "release_plans" in _tables(url)
-    assert query(url, "SELECT version_num FROM alembic_version") == [("0001",)]
+    assert query(url, "SELECT version_num FROM alembic_version") == [("0002",)]
     assert "Database migrations applied" in caplog.text
     assert ":planninghub@" not in caplog.text and ":***@" in caplog.text
 
     # Second start: no error, nothing duplicated, data survives.
-    run_sql(url, "INSERT INTO release_plans (name, project_type, project_name, state) VALUES ('a','cloud','P','{}')")
+    run_sql(url, "INSERT INTO users (sub, email, name) VALUES ('local-developer', 'dev@localhost', 'Local developer')")
+    run_sql(
+        url,
+        "INSERT INTO release_plans (name, project_type, project_name, state, owner_id) "
+        "VALUES ('a','cloud','P','{}', 1)",
+    )
     with TestClient(app) as client:
         assert client.get("/api/health").status_code == 200
-    assert query(url, "SELECT version_num FROM alembic_version") == [("0001",)]
+    assert query(url, "SELECT version_num FROM alembic_version") == [("0002",)]
     assert query(url, "SELECT count(*) FROM release_plans") == [(1,)]
     run_sql(url, "TRUNCATE release_plans RESTART IDENTITY")
+
+
+def test_startup_refuses_plans_without_an_owner_until_they_are_assigned(clean_db, db_env):
+    url = db_env
+    config = alembic_config(url)
+    command.downgrade(config, "0001")
+    try:
+        run_sql(
+            url,
+            "INSERT INTO release_plans (name, project_type, project_name, state, owner_id) "
+            "VALUES ('legacy','cloud','P','{}', NULL), ('owned','cloud','P','{}', 1)",
+        )
+        everything = "SELECT id, name, owner_id, updated_at FROM release_plans ORDER BY id"
+        before = query(url, everything)
+
+        with pytest.raises(RuntimeError, match=r"1 release plan\(s\) have no owner.*set owner_id.*delete"):
+            with TestClient(app):
+                pass
+        assert query(url, "SELECT version_num FROM alembic_version") == [("0001",)]
+        assert query(url, everything) == before
+
+        run_sql(url, "UPDATE release_plans SET owner_id = 1 WHERE owner_id IS NULL")
+        app.dependency_overrides.pop(get_session)  # read through the app's own engine
+        with TestClient(app) as client:
+            names = {item["name"] for item in client.get("/api/plan").json()["items"]}
+        assert names == {"legacy", "owned"}
+        assert query(url, "SELECT version_num FROM alembic_version") == [("0002",)]
+    finally:
+        run_sql(url, "DELETE FROM release_plans")
+        command.upgrade(config, "head")
 
 
 def test_lifespan_with_wrong_password_fails_without_leaking_it(db_env, monkeypatch, caplog):
@@ -92,7 +127,7 @@ def test_lifespan_disposes_engine_on_shutdown(db_env):
 
 
 def test_models_match_migration_head(migrated_db):
-    """No drift between `ReleasePlanRow` and what migration 0001 created."""
+    """No drift between `ReleasePlanRow` and the migrated schema."""
 
     async def _diff():
         engine = create_async_engine(migrated_db, poolclass=NullPool)
@@ -113,7 +148,7 @@ def test_get_session_round_trip_preserves_jsonb_and_db_timestamps(db_client):
 
     @probe.post("/probe")
     async def create(session: AsyncSession = Depends(get_session)):
-        row = ReleasePlanRow(name="Plan", project_type="cloud", project_name="Proj", state=state)
+        row = ReleasePlanRow(name="Plan", project_type="cloud", project_name="Proj", state=state, owner_id=1)
         session.add(row)
         await session.commit()
         return {"id": row.id}
@@ -145,7 +180,7 @@ def test_table_constraints_reject_nulls(clean_db):
         try:
             async with engine.begin() as conn:
                 await conn.execute(
-                    text("INSERT INTO release_plans (name, project_type, project_name) VALUES ('n','cloud','p')")
+                    text("INSERT INTO release_plans (name, project_type, project_name, owner_id) VALUES ('n','cloud','p',1)")
                 )
         finally:
             await engine.dispose()
@@ -158,8 +193,8 @@ def test_index_orders_by_updated_at_desc_then_id_desc(clean_db):
     for i, ts in enumerate(["2026-01-01", "2026-01-03", "2026-01-03"], start=1):
         run_sql(
             clean_db,
-            f"INSERT INTO release_plans (name, project_type, project_name, state, updated_at) "
-            f"VALUES ('p{i}','cloud','x','{{}}','{ts}')",
+            f"INSERT INTO release_plans (name, project_type, project_name, state, updated_at, owner_id) "
+            f"VALUES ('p{i}','cloud','x','{{}}','{ts}', 1)",
         )
     rows = query(clean_db, "SELECT name FROM release_plans ORDER BY updated_at DESC, id DESC")
     assert [r[0] for r in rows] == ["p3", "p2", "p1"]

@@ -103,18 +103,6 @@ def test_list_gives_null_last4_for_an_unreadable_item_without_failing_the_list()
     assert [item.pat_last4 for item in response.items] == [PAT[-4:], None]
 
 
-def test_without_a_signed_in_user_every_handler_answers_409():
-    for handler, args in [
-        (settings_routes.list_credentials, (FakeSession(), SETTINGS, None)),
-        (settings_routes.delete_credential, (3, FakeSession(), None)),
-    ]:
-        with pytest.raises(ApiError) as excinfo:
-            call(handler, *args)
-        assert excinfo.value.status_code == 409
-    with pytest.raises(ApiError):
-        create(body(), user_id=None)
-
-
 # --- create --------------------------------------------------------------------
 
 

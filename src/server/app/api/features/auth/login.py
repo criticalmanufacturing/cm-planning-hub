@@ -5,14 +5,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 
-from app.api.shared.auth.oidc import _require_enabled, get_oidc_client
+from app.api.shared.auth.oidc import get_oidc_client
 from app.core.config import Settings, get_settings
 
 
 def callback_url(settings: Settings) -> str:
     """The redirect URI: `PUBLIC_BASE_URL` + `/api/auth/callback`. Never derived
-    from request headers; the startup check requires `PUBLIC_BASE_URL` when
-    authentication is enabled."""
+    from request headers; the startup check requires `PUBLIC_BASE_URL`."""
     return f"{settings.public_base_url}/api/auth/callback"
 
 
@@ -23,7 +22,6 @@ async def login(
 ):
     """Start the login: redirect to the OIDC provider. Any previous session is dropped
     first, so only the new `state`/`nonce`/PKCE verifier live in it."""
-    _require_enabled(settings)
     request.session.clear()
     redirect_uri = callback_url(settings)
     return await oidc.authorize_redirect(request, redirect_uri)

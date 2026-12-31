@@ -4,9 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.models import ReleasePlanRow
 
@@ -50,15 +49,6 @@ class PlanDetailRecord(PlanRecord):
 
 def _valid_id(plan_id: int) -> bool:
     return 1 <= plan_id <= MAX_PLAN_ID
-
-
-def _visible(owner_id: int | None) -> list[ColumnElement[bool]]:
-    """The row filters of the plans a user may see: their own and the unowned
-    ones (`owner_id IS NULL`: boards that predate users or came through MCP).
-    `owner_id=None` means no user (MCP, or `AUTH_ENABLED` false): no filter."""
-    if owner_id is None:
-        return []
-    return [or_(ReleasePlanRow.owner_id == owner_id, ReleasePlanRow.owner_id.is_(None))]
 
 
 def _trimmed(value: Any) -> str:
@@ -138,15 +128,16 @@ def _detail(row: ReleasePlanRow) -> PlanDetailRecord:
 
 
 async def list_plans(
-    session: AsyncSession, page: int, owner_id: int | None = None
+    session: AsyncSession, page: int, owner_id: int
 ) -> tuple[list[PlanRecord], int]:
     """One page of the plans visible to `owner_id` (most recently updated
-    first) and their total count. Every plan when `owner_id` is None."""
-    visible = _visible(owner_id)
-    total = await session.scalar(select(func.count()).select_from(ReleasePlanRow).where(*visible)) or 0
+    first) and their total count."""
+    total = await session.scalar(
+        select(func.count()).select_from(ReleasePlanRow).where(ReleasePlanRow.owner_id == owner_id)
+    ) or 0
     result = await session.execute(
         select(ReleasePlanRow)
-        .where(*visible)
+        .where(ReleasePlanRow.owner_id == owner_id)
         .order_by(ReleasePlanRow.updated_at.desc(), ReleasePlanRow.id.desc())
         .limit(PLAN_PAGE_SIZE)
         .offset((page - 1) * PLAN_PAGE_SIZE)
@@ -154,16 +145,18 @@ async def list_plans(
     return [_summary(row) for row in result.scalars()], total
 
 
-async def _visible_row(session: AsyncSession, plan_id: int, owner_id: int | None) -> ReleasePlanRow | None:
+async def _visible_row(session: AsyncSession, plan_id: int, owner_id: int) -> ReleasePlanRow | None:
     """The plan row when it exists and is visible to `owner_id`, else None
     (unknown and not-visible are indistinguishable to the caller)."""
     if not _valid_id(plan_id):
         return None
-    result = await session.execute(select(ReleasePlanRow).where(ReleasePlanRow.id == plan_id, *_visible(owner_id)))
+    result = await session.execute(
+        select(ReleasePlanRow).where(ReleasePlanRow.id == plan_id, ReleasePlanRow.owner_id == owner_id)
+    )
     return result.scalar_one_or_none()
 
 
-async def get_plan(session: AsyncSession, plan_id: int, owner_id: int | None = None) -> PlanDetailRecord | None:
+async def get_plan(session: AsyncSession, plan_id: int, owner_id: int) -> PlanDetailRecord | None:
     """The plan, or None when the id is unknown or not visible to `owner_id`."""
     row = await _visible_row(session, plan_id, owner_id)
     return _detail(row) if row else None
@@ -175,10 +168,10 @@ async def create_plan(
     project_type: str,
     project_name: str,
     state: dict[str, Any],
-    owner_id: int | None = None,
+    owner_id: int,
 ) -> PlanDetailRecord:
     """Insert a plan (name and project name stored trimmed) owned by
-    `owner_id` (None = unowned) and commit."""
+    `owner_id` and commit."""
     row = ReleasePlanRow(
         name=name.strip(),
         project_type=project_type,
@@ -193,7 +186,7 @@ async def create_plan(
 
 
 async def update_plan(
-    session: AsyncSession, plan_id: int, name: str, state: dict[str, Any], owner_id: int | None = None
+    session: AsyncSession, plan_id: int, name: str, state: dict[str, Any], owner_id: int
 ) -> PlanDetailRecord | None:
     """Replace name and board and set `updated_at = now()`; the project type,
     name and owner never change. Last write wins. None when the id is unknown

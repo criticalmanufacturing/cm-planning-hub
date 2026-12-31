@@ -45,7 +45,7 @@ async def connect(
     settings: Settings = Depends(get_settings),
     http: httpx.AsyncClient = Depends(get_ado_http_client),
     session: AsyncSession = Depends(get_session),
-    user_id: int | None = Depends(require_user),
+    user_id: int = Depends(require_user),
 ):
     """JSON `{source, projectUrl, pat?}`: validates the URL and the PAT and
     returns the project with its Area and Iteration trees.

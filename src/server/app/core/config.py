@@ -45,14 +45,11 @@ class Settings:
 
     Authentication (see plans/oauth-authentication.md): OIDC login with
     a signed session cookie. The OIDC client secret (optional: the client is public), the session secret and the
-    PAT encryption key are kept out of `repr`. `auth_enabled=False` turns the
-    session requirement off (dev/test only; it is read from the environment,
-    never from a request). `pat_encryption_key` is the Fernet key of the stored
-    Azure DevOps PATs (required when auth is enabled). `auth_allowed_email_domains` empty means any
+    PAT encryption key are kept out of `repr`. Sign-in is always required.
+    `pat_encryption_key` is the Fernet key of the stored Azure DevOps PATs. `auth_allowed_email_domains` empty means any
     authenticated OIDC account may sign in.
 
-    The MCP endpoint requires an OIDC access token when `auth_enabled`
-    (specs/mcp_server.md). `mcp_oidc_audience` (optional) is the `aud` it must
+    The MCP endpoint requires an OIDC access token (specs/mcp_server.md). `mcp_oidc_audience` (optional) is the `aud` it must
     carry; empty means `OIDC_CLIENT_ID` (`aud`, `azp` or `client_id`).
     `oidc_scopes` is also advertised as `scopes_supported` in the protected
     resource metadata. `mcp_oidc_issuer` (optional) is
@@ -81,7 +78,6 @@ class Settings:
     mcp_oidc_issuer: str = ""
     session_secret: str = field(default="", repr=False)
     pat_encryption_key: str = field(default="", repr=False)
-    auth_enabled: bool = True
     auth_allowed_email_domains: tuple[str, ...] = ()
     session_max_age_seconds: int = DEFAULT_SESSION_MAX_AGE_SECONDS
 
@@ -116,7 +112,6 @@ class Settings:
             mcp_oidc_issuer=(env.get("MCP_OIDC_ISSUER") or "").strip(),
             session_secret=env.get("SESSION_SECRET") or "",
             pat_encryption_key=(env.get("PAT_ENCRYPTION_KEY") or "").strip(),
-            auth_enabled=_parse_bool(env.get("AUTH_ENABLED"), True, "AUTH_ENABLED"),
             auth_allowed_email_domains=parse_email_domains(env.get("AUTH_ALLOWED_EMAIL_DOMAINS")),
             session_max_age_seconds=_parse_positive_int(
                 env.get("SESSION_MAX_AGE_SECONDS"),
@@ -126,13 +121,11 @@ class Settings:
         )
 
     def auth_config_errors(self) -> list[str]:
-        """The auth settings missing or invalid when `auth_enabled` (empty list
-        when authentication is off or fully configured). `PUBLIC_BASE_URL` is
+        """The auth settings missing or invalid (empty list when fully
+        configured). `PUBLIC_BASE_URL` is
         required because the OAuth redirect URI and the Secure cookie flag come
         from it, never from request headers. The lifespan fails the startup on
         a non-empty list."""
-        if not self.auth_enabled:
-            return []
         required = {
             "OIDC_CLIENT_ID": self.oidc_client_id,
             "OIDC_METADATA_URL": self.oidc_metadata_url,
@@ -140,7 +133,7 @@ class Settings:
             "PAT_ENCRYPTION_KEY": self.pat_encryption_key,
             "PUBLIC_BASE_URL": self.public_base_url,
         }
-        errors = [f"{name} is required when AUTH_ENABLED is true." for name, value in required.items() if not value]
+        errors = [f"{name} is required." for name, value in required.items() if not value]
         if self.session_secret and len(self.session_secret) < MIN_SESSION_SECRET_LENGTH:
             errors.append(f"SESSION_SECRET must be at least {MIN_SESSION_SECRET_LENGTH} characters.")
         if self.pat_encryption_key and not is_valid_fernet_key(self.pat_encryption_key):

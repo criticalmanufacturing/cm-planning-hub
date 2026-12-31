@@ -21,11 +21,6 @@ from app.core.credentials import (
 )
 from app.mcp_server.shared import deps
 
-AUTH_REQUIRED = (
-    "Saved Azure DevOps projects need a signed-in user, but authentication is disabled on this server. "
-    "Enable authentication and add the project in Settings."
-)
-
 NO_SAVED_PROJECTS = (
     "No Azure DevOps projects are saved for your account. Add the project and its Personal Access Token "
     "in Settings, then try again."
@@ -90,22 +85,15 @@ async def resolve_project(
     return ResolvedProject(row.project_url, source_for_url(row.project_url, settings.ado_allowed_hosts), SecretStr(pat))
 
 
-def _user_id() -> int:
-    user_id = deps.current_user_id()
-    if user_id is None:
-        raise ToolError(AUTH_REQUIRED)
-    return user_id
-
-
 async def resolve_connection(project_name: str, scope_type: str, scope_path: str) -> tuple[dict[str, str], SecretStr]:
     """The `{source, projectUrl, scopeType, scopePath}` connection of the saved
     project called `project_name` (case-insensitive) and its PAT.
 
     Raises:
-        ToolError: no signed-in user, project not saved (listing the saved
-            names) or the stored PAT unusable.
+        ToolError: project not saved (listing the saved names) or the stored
+            PAT unusable.
     """
-    user_id = _user_id()
+    user_id = deps.current_user_id()
     try:
         async with deps.db_session() as session:
             resolved = await resolve_project(session, get_settings(), user_id, project_name)

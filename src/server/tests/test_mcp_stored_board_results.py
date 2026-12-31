@@ -19,7 +19,7 @@ from app.mcp_server.shared.errors import UNEXPECTED_ERROR
 from fake_session import FakeSession
 from mcp_credentials import saved_projects
 
-SETTINGS = Settings(ado_allowed_hosts=("dev.azure.com",), ado_timeout_seconds=5.0, auth_enabled=False)
+SETTINGS = Settings(ado_allowed_hosts=("dev.azure.com",), ado_timeout_seconds=5.0)
 PROJECT_URL = f"https://dev.azure.com/contoso/{PROJECT_NAME.replace(' ', '%20')}"
 KEYS = ["id", "name", "projectType", "projectName", "createdAt", "updatedAt", "state", "boardUrl"]
 DECISIONS = {"milestones": [{"id": "m1", "name": "M1"}], "epicOrder": [], "assignments": {}}

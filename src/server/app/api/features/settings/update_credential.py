@@ -15,7 +15,7 @@ from app.api.shared.settings.credentials import (
     encrypt_pat,
     to_response,
 )
-from app.api.shared.settings.errors import ERROR_RESPONSES, _error, _not_found, _unavailable, _user
+from app.api.shared.settings.errors import ERROR_RESPONSES, _error, _not_found, _unavailable
 from app.core.config import Settings, get_settings
 from app.core.credentials import CredentialsUnavailableError
 from app.core.db import get_session
@@ -78,13 +78,12 @@ async def update_credential(
     request: Request,
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
-    user_id: int | None = Depends(require_user),
+    user_id: int = Depends(require_user),
 ):
     """JSON `{projectName, projectUrl, pat?}`. An omitted or blank `pat` keeps
     the stored one, except when the canonical project URL changes: then it is
     required, so a PAT is never silently moved to another project."""
-    owner = _user(user_id)
-    row = await get_credential(session, owner, credential_id)
+    row = await get_credential(session, user_id, credential_id)
     if row is None:
         return _not_found(credential_id)
     data = await _read_json_object(request)

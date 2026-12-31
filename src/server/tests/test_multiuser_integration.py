@@ -1,11 +1,11 @@
 """QA integration / end-to-end (marker `db`): the real app, built from the
-environment with authentication ENABLED, against a real PostgreSQL. Two users
+environment, against a real PostgreSQL. Two users
 sign in through the (faked) OIDC callback and every call goes through
 the real routes, session cookies, CSRF check and `require_user`.
 
-Covers plans/oauth-authentication.md Phase 3: board ownership, saved PATs and
+Covers board ownership, saved PATs and
 their isolation, the PAT never leaking, the ADO fallback to the saved PAT with
-a mocked ADO transport, and `/api/mcp` staying open and unowned.
+a mocked ADO transport, and `/api/mcp` refusing anonymous requests.
 """
 import asyncio
 import base64
@@ -60,7 +60,7 @@ def basic(pat: str) -> str:
 
 @pytest.fixture()
 def stack(clean_db, monkeypatch):
-    """(app, fake_ado, oidc holder) with auth on, built from the environment."""
+    """(app, fake_ado, oidc holder) built from the environment."""
     url = make_url(clean_db)
     env = {
         "DB_HOST": url.host or "localhost",
@@ -69,7 +69,6 @@ def stack(clean_db, monkeypatch):
         "DB_PASSWORD": url.password or "",
         "DB_NAME": url.database or "",
         "DB_MIGRATE_ON_STARTUP": "false",
-        "AUTH_ENABLED": "true",
         "OIDC_CLIENT_ID": "cid",
         "OIDC_METADATA_URL": "https://idp.example.com/.well-known/openid-configuration",
         "SESSION_SECRET": "s" * 32,
@@ -137,16 +136,6 @@ def save_pat(client, pat=PAT_A, url=URL, name="Fabrikam"):
     return r.json()
 
 
-def rpc_tool(client, name, arguments):
-    r = client.post(
-        "/api/mcp",
-        json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
-        headers=MCP_HEADERS,
-    )
-    assert r.status_code == 200, r.text
-    return r.json()["result"]
-
-
 # --- migration 0001 (ado_credentials, owner_id) ------------------------------------------------------------------
 
 
@@ -170,7 +159,7 @@ def test_migration_0001_schema_constraints_and_downgrade(migrated_db):
         "('fk_release_plans_owner_id_users') OR conrelid='ado_credentials'::regclass AND contype='f'",
     )
     kinds = {name: (t.decode() if isinstance(t, bytes) else t) for name, t in fks}
-    assert kinds["fk_release_plans_owner_id_users"] == "n"  # SET NULL
+    assert kinds["fk_release_plans_owner_id_users"] == "c"  # CASCADE
     assert kinds["ado_credentials_user_id_fkey"] == "c"  # CASCADE
     assert query(migrated_db, "SELECT count(*) FROM pg_indexes WHERE indexname='ix_release_plans_owner_id'") == [(1,)]
     assert query(
@@ -191,7 +180,7 @@ def test_migration_0001_schema_constraints_and_downgrade(migrated_db):
 # --- DB behaviour ---------------------------------------------------------------------
 
 
-def test_ciphertext_stored_unique_case_insensitive_cascade_and_set_null(users, clean_db):
+def test_ciphertext_stored_unique_case_insensitive_and_cascade(users, clean_db):
     ana, ben, _, _ = users
     created = save_pat(ana, url="https://DEV.azure.com/contoso/Fabrikam%20Plant/")
     assert created["projectUrl"] == URL.replace("contoso", "contoso")  # canonical: lower host, no slash
@@ -203,15 +192,14 @@ def test_ciphertext_stored_unique_case_insensitive_cascade_and_set_null(users, c
     assert dup.status_code == 422 and dup.json()["errors"]
     # another user may save the same URL
     save_pat(ben, pat=PAT_B)
-    # boards: one owned by Ana, one unowned
+    # a board owned by Ana
     plan = create_plan(ana)
     assert query(clean_db, "SELECT owner_id FROM release_plans WHERE id=%d" % plan["id"]) == [(1,)]
-    # delete Ana: credentials cascade, boards become unowned
+    # delete Ana: her credentials and boards go with her
     run_sql(clean_db, "DELETE FROM users WHERE sub='g-ana'")
     assert query(clean_db, "SELECT count(*) FROM ado_credentials") == [(1,)]
-    assert query(clean_db, "SELECT owner_id FROM release_plans WHERE id=%d" % plan["id"]) == [(None,)]
-    # the board survives and is now visible to Ben like any unowned board
-    assert ben.get(f"/api/plan/{plan['id']}").status_code == 200
+    assert query(clean_db, "SELECT count(*) FROM release_plans") == [(0,)]
+    assert ben.get(f"/api/plan/{plan['id']}").status_code == 404
 
 
 # --- isolation ------------------------------------------------------------------------
@@ -255,38 +243,17 @@ def test_two_users_cannot_see_edit_or_delete_each_others_pats(users):
     ]
 
 
-def test_unowned_boards_are_shared_and_mcp_created_ones_are_unowned(users, clean_db):
-    ana, ben, _, application = users
-    with TestClient(application, base_url="http://localhost") as mcp:  # unauthenticated, no cookie
-        result = rpc_tool(
-            mcp, "list_release_plans", {}
-        )
-        assert result.get("isError") is not True
-    run_sql(
-        clean_db,
-        "INSERT INTO release_plans (name, project_type, project_name, state) VALUES ('legacy','cloud','P','{}')",
-    )
-    assert [p["name"] for p in ana.get("/api/plan").json()["items"]] == ["legacy"]
-    assert [p["name"] for p in ben.get("/api/plan").json()["items"]] == ["legacy"]
-    pid = ana.get("/api/plan").json()["items"][0]["id"]
-    # editing an unowned board does not claim it
-    assert ana.put(f"/api/plan/{pid}", json={"name": "legacy2", "state": BOARD}).status_code == 200
-    assert query(clean_db, "SELECT owner_id FROM release_plans WHERE id=%d" % pid) == [(None,)]
-
-
-def test_mcp_stays_unauthenticated_and_sees_every_users_board(users):
-    ana, ben, _, application = users
-    plan = create_plan(ana, "Only Ana")
-    create_plan(ben, "Only Ben")
+def test_mcp_refuses_anonymous_requests(users):
+    ana, _, _, application = users
+    create_plan(ana, "Only Ana")
     anon = TestClient(application, base_url="http://localhost")
-    assert anon.get("/api/plan").status_code == 401
-    result = rpc_tool(anon, "list_release_plans", {})
-    assert result.get("isError") is not True
-    names = sorted(p["name"] for p in result["structuredContent"]["plans"]) if "plans" in result["structuredContent"] else None
-    if names is not None:
-        assert names == ["Only Ana", "Only Ben"]
-    got = rpc_tool(anon, "get_release_plan", {"planId": plan["id"]})
-    assert got.get("isError") is not True
+    response = anon.post(
+        "/api/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_release_plans", "arguments": {}}},
+        headers=MCP_HEADERS,
+    )
+    assert response.status_code == 401
+    assert response.json() == {"errors": ["Authentication required."]}
 
 
 # --- ADO fallback end to end ----------------------------------------------------------
@@ -409,7 +376,7 @@ def test_pat_never_appears_in_responses_logs_or_error_bodies(users, caplog, clea
     assert secret not in caplog.text and token not in caplog.text
 
 
-# --- auth-enabled 401 / CSRF paths ----------------------------------------------------------
+# --- 401 / CSRF paths ----------------------------------------------------------
 
 
 @pytest.mark.parametrize(

@@ -269,7 +269,6 @@ async def authenticate(token: str, settings: Settings, verifier: TokenVerifier) 
 class McpAuthMiddleware:
     """ASGI middleware requiring a valid bearer token on every HTTP request to
     the wrapped MCP app and binding the user for the tools (`deps.bind_user`).
-    With `AUTH_ENABLED` false the endpoint stays open and the user is None.
     No CSRF header is required here: there is no cookie to ride on."""
 
     def __init__(self, app: ASGIApp) -> None:
@@ -280,9 +279,6 @@ class McpAuthMiddleware:
             await self.app(scope, receive, send)
             return
         settings = get_settings()
-        if not settings.auth_enabled:
-            await self.app(scope, receive, send)
-            return
         try:
             headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
             token = bearer_token(headers)
@@ -319,16 +315,13 @@ CORS_HEADERS = {
 async def protected_resource_metadata(request: Request) -> Response:
     """RFC 9728 protected resource metadata of `/api/mcp` (specs/mcp_server.md).
 
-    Public (no session, no CSRF), CORS-open and cacheable for 5 minutes. 404
-    when `AUTH_ENABLED` is false; 503 `{errors: [str]}` when the provider's
+    Public (no session, no CSRF), CORS-open and cacheable for 5 minutes. 503 `{errors: [str]}` when the provider's
     metadata cannot be fetched (not cached, so it recovers on its own).
     `scopes_supported` is `OIDC_SCOPES` split on whitespace.
     """
     if request.method == "OPTIONS":
         return Response(status_code=204, headers=CORS_HEADERS)
     settings = get_settings()
-    if not settings.auth_enabled:
-        return JSONResponse(status_code=404, content={"errors": ["Not found."]}, headers=CORS_HEADERS)
     verifier = deps.token_verifier(settings) or default_verifier(settings)
     try:
         issuer = await verifier.issuer()

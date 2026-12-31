@@ -10,7 +10,6 @@ from app.api.features.release_plan import create_plan, delete_plan, get_plan, li
 from app.api.features.release_plan.delete_plan import _delete_plan
 from app.api.shared.auth.dependencies import require_user
 from app.api.shared.errors import ApiError
-from app.core.config import Settings
 from app.core.models import ReleasePlanRow, User
 from app.core import plans
 from app.core.plans import PlanDetailRecord
@@ -24,51 +23,40 @@ def run(coro):
     return asyncio.run(coro)
 
 
-def plan_row(id: int = 4, owner_id: int | None = 1) -> ReleasePlanRow:
+def plan_row(id: int = 4, owner_id: int = 1) -> ReleasePlanRow:
     return ReleasePlanRow(
         id=id, name="Board", project_type="cloud", project_name="P", state=STATE,
         created_at=NOW, updated_at=NOW, owner_id=owner_id,
     )
 
 
-VISIBLE = "release_plans.owner_id = 5 OR release_plans.owner_id IS NULL"
+OWNED = "release_plans.owner_id = 5"
 
 
 # --- core/plans.py ----------------------------------------------------------------
 
 
-def scoped(sql: str) -> bool:
-    """Whether the statement filters on the owner (the column list also names owner_id)."""
-    return "owner_id =" in sql or "owner_id IS NULL" in sql
+def assert_owner_only(sql: str) -> None:
+    assert OWNED in sql and "IS NULL" not in sql
 
 
-def test_list_filters_count_and_page_to_own_and_unowned_plans():
-    session = FakeSession([plan_row()], scalar_value=1)
-    items, total = run(plans.list_plans(session, 1, owner_id=5))
+def test_list_filters_count_and_page_on_the_owner_only():
+    session = FakeSession([plan_row(owner_id=5)], scalar_value=1)
+    items, total = run(plans.list_plans(session, 1, 5))
     assert total == 1 and len(items) == 1
-    assert VISIBLE in session.sql(0) and VISIBLE in session.sql(1)
+    for index in (0, 1):
+        assert_owner_only(session.sql(index))
 
 
-def test_list_without_an_owner_is_unscoped():
-    session = FakeSession([plan_row()], scalar_value=1)
-    run(plans.list_plans(session, 1))
-    assert all(not scoped(session.sql(i)) for i in (0, 1))
-
-
-def test_get_applies_the_visibility_filter():
-    session = FakeSession([plan_row(4, owner_id=None)])
+def test_get_filters_on_the_owner_only():
+    session = FakeSession([plan_row(4, owner_id=5)])
     assert run(plans.get_plan(session, 4, 5)).id == 4
-    assert "release_plans.id = 4 AND (" + VISIBLE + ")" in session.sql()
+    assert "release_plans.id = 4 AND " + OWNED in session.sql()
+    assert_owner_only(session.sql())
 
 
 def test_get_of_a_plan_owned_by_someone_else_is_none():
     assert run(plans.get_plan(FakeSession([]), 4, 5)) is None
-
-
-def test_get_without_owner_is_unscoped():
-    session = FakeSession([plan_row(owner_id=9)])
-    assert run(plans.get_plan(session, 4)).id == 4
-    assert not scoped(session.sql())
 
 
 @pytest.mark.parametrize("plan_id", [0, -1, 2**31])
@@ -86,34 +74,25 @@ def test_create_sets_the_owner():
     assert session.added[0].owner_id == 5 and session.added[0].name == "N"
 
 
-def test_create_without_an_owner_is_unowned():
-    session = FakeSession()
-    run(plans.create_plan(session, "N", "cloud", "P", STATE))
-    assert session.added[0].owner_id is None
-
-
 def test_update_of_an_invisible_plan_is_none_and_writes_nothing():
     session = FakeSession([])
     assert run(plans.update_plan(session, 4, "n", STATE, 5)) is None
-    assert session.commits == 0 and VISIBLE in session.sql()
+    assert session.commits == 0
+    assert_owner_only(session.sql())
 
 
-def test_update_keeps_the_owner():
-    existing = plan_row(owner_id=None)
-    updated = run(plans.update_plan(FakeSession([existing]), 4, " New ", STATE, 5))
-    assert updated.name == "New" and existing.owner_id is None
+def test_update_filters_on_the_owner_and_keeps_it():
+    existing = plan_row(owner_id=5)
+    session = FakeSession([existing])
+    updated = run(plans.update_plan(session, 4, " New ", STATE, 5))
+    assert updated.name == "New" and existing.owner_id == 5
+    assert_owner_only(session.sql(0))
 
 
-def test_update_without_an_owner_can_edit_any_plan_as_mcp_does():
-    session = FakeSession([plan_row(owner_id=9)])
-    assert run(plans.update_plan(session, 4, "n", STATE)) is not None
-    assert not scoped(session.sql())
-
-
-def test_delete_is_scoped_and_false_when_not_visible():
+def test_delete_filters_on_the_owner_and_is_false_when_not_visible():
     session = FakeSession(rowcount=0)
     assert run(_delete_plan(session, 4, 5)) is False
-    assert VISIBLE in session.sql()
+    assert_owner_only(session.sql())
     assert run(_delete_plan(FakeSession(rowcount=1), 4, 5)) is True
 
 
@@ -124,23 +103,23 @@ def test_delete_is_scoped_and_false_when_not_visible():
 def recorded(monkeypatch):
     calls: list[tuple] = []
 
-    async def fake_list(session, page, owner_id=None):
+    async def fake_list(session, page, owner_id):
         calls.append(("list", owner_id))
         return [], 0
 
-    async def fake_get(session, plan_id, owner_id=None):
+    async def fake_get(session, plan_id, owner_id):
         calls.append(("get", owner_id))
         return None
 
-    async def fake_update(session, plan_id, name, state, owner_id=None):
+    async def fake_update(session, plan_id, name, state, owner_id):
         calls.append(("update", owner_id))
         return None
 
-    async def fake_delete(session, plan_id, owner_id=None):
+    async def fake_delete(session, plan_id, owner_id):
         calls.append(("delete", owner_id))
         return False
 
-    async def fake_create(session, name, project_type, project_name, state, owner_id=None):
+    async def fake_create(session, name, project_type, project_name, state, owner_id):
         calls.append(("create", owner_id))
         return PlanDetailRecord(
             id=1, name=name, project_type=project_type, project_name=project_name,
@@ -178,37 +157,24 @@ def test_every_plan_route_scopes_by_the_session_user(recorded):
 # --- require_user ---------------------------------------------------------------------
 
 
-def enabled(**kw) -> Settings:
-    return Settings(ado_allowed_hosts=(), ado_timeout_seconds=1.0, auth_enabled=True, **kw)
-
-
 def request_with(session: dict) -> SimpleNamespace:
     return SimpleNamespace(session=session)
 
 
 def test_require_user_returns_the_id_of_an_existing_user():
     db = FakeSession(users={7: User(id=7, sub="s", email="a@b.c", name="A")})
-    assert run(require_user(request_with({"user_id": 7}), enabled(), db)) == 7
+    assert run(require_user(request_with({"user_id": 7}), db)) == 7
 
 
 def test_require_user_with_a_deleted_user_is_401_and_clears_the_session():
     request = request_with({"user_id": 7})
     with pytest.raises(ApiError) as excinfo:
-        run(require_user(request, enabled(), FakeSession(users={})))
+        run(require_user(request, FakeSession(users={})))
     assert excinfo.value.status_code == 401 and request.session == {}
 
 
 def test_require_user_without_a_session_is_401_without_a_query():
     db = FakeSession()
     with pytest.raises(ApiError) as excinfo:
-        run(require_user(request_with({}), enabled(), db))
+        run(require_user(request_with({}), db))
     assert excinfo.value.status_code == 401
-
-
-def test_require_user_when_auth_is_disabled_is_none_and_never_touches_the_database():
-    class Exploding:
-        async def get(self, *args):
-            raise AssertionError("no database access expected")
-
-    assert run(require_user(request_with({"user_id": 7}), Settings(ado_allowed_hosts=(), ado_timeout_seconds=1.0,
-                                                                   auth_enabled=False), Exploding())) is None

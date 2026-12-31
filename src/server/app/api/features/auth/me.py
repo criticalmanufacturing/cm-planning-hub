@@ -19,17 +19,13 @@ class UserResponse(BaseModel):
 
 
 UNAUTHENTICATED = {401: {"model": ErrorResponse}}
-# What `/me` answers when `AUTH_ENABLED` is false (dev/test), so the SPA still works.
-DEV_USER = UserResponse(id=0, name="Local developer", email="dev@localhost", pictureUrl=None)
 
 
 async def me(
     request: Request,
-    user_id: int | None = Depends(require_user),
+    user_id: int = Depends(require_user),
     session: AsyncSession = Depends(get_session),
 ):
-    if user_id is None:
-        return DEV_USER
     user = await get_user(session, user_id)
     if user is None:
         request.session.clear()

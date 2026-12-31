@@ -20,18 +20,17 @@ async def get_ado_http_client(settings: Settings = Depends(get_settings)) -> Asy
 
 
 async def resolve_pat(
-    payload: AdoRequest, settings: Settings, session: AsyncSession, user_id: int | None
+    payload: AdoRequest, settings: Settings, session: AsyncSession, user_id: int
 ) -> str | None:
     """The saved PAT to use when the request carries none: the session user's
     credential for the project's canonical URL. None when the request has its
-    own PAT (it always wins), there is no signed-in user (`AUTH_ENABLED` false)
-    or nothing is saved.
+    own PAT (it always wins) or nothing is saved.
 
     Raises:
         AdoUrlError: the project URL breaks the rules.
         CredentialsUnavailableError / StoredPatUnreadableError: see `find_pat`.
     """
-    if request_pat(payload) or user_id is None:
+    if request_pat(payload):
         return None
     project = parse_project_url(payload.source, payload.project_url, settings.ado_allowed_hosts)
     return await find_pat(session, settings, user_id, project.project_url)

@@ -26,7 +26,6 @@ from fake_session import FakeSession
 SETTINGS = Settings(
     ado_allowed_hosts=("dev.azure.com",),
     ado_timeout_seconds=5.0,
-    auth_enabled=False,
     pat_encryption_key=Fernet.generate_key().decode(),
 )
 PROJECT_URL = f"https://dev.azure.com/contoso/{PROJECT_NAME.replace(' ', '%20')}"
@@ -55,7 +54,7 @@ def test_a_saved_project_serves_the_rest_backlog_and_the_mcp_tool_alike(monkeypa
     app.dependency_overrides[get_session] = session_override
     app.dependency_overrides[require_user] = lambda: 1
     app.dependency_overrides[get_ado_http_client] = rest_http
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-Requested-With": "planning-hub"})
 
     created = client.post(
         "/api/settings/ado-credentials",

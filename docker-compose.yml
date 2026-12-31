@@ -31,8 +31,7 @@ services:
       DB_USER: planninghub
       DB_PASSWORD: planninghub
       # SSO (OIDC, public client with PKCE). Set these in a .env file next to this one (see .env.example);
-      # the server refuses to start with AUTH_ENABLED=true and missing values.
-      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      # the server refuses to start with missing values.
       OIDC_METADATA_URL: ${OIDC_METADATA_URL:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}

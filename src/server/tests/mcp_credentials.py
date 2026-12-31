@@ -16,16 +16,17 @@ from app.core.models import AdoCredential
 from app.api.shared.settings.credentials import encrypt_pat
 from app.core import credentials
 from app.mcp_server.tools.release_plan import update_release_plan
+from mcp_helpers import LOCAL_USER_ID, signed_in_mcp
 
 KEY = Fernet.generate_key().decode()
 
 
 @contextmanager
 def saved_projects(
-    settings: Settings, entries: list[tuple[str, str, str]], *, user: int | None = 1
+    settings: Settings, entries: list[tuple[str, str, str]], *, user: int = LOCAL_USER_ID
 ) -> Iterator[None]:
     """Make `entries` ([(project name, project URL, PAT)]) the signed-in user's
-    saved projects, bind `user` (None = authentication disabled) and use
+    saved projects, bind `user` and use
     `settings` with a valid encryption key."""
     keyed = dataclasses.replace(settings, pat_encryption_key=KEY)
     rows = [
@@ -55,13 +56,8 @@ def saved_projects(
 
 
 @contextmanager
-def saved_projects_over_http(
-    monkeypatch, settings: Settings, entries: list[tuple[str, str, str]]
-) -> Iterator[None]:
-    """Like `saved_projects` for tests that call the tools over HTTP with
-    authentication disabled: the request context cannot be bound from the test,
-    so the tools' user lookup for saved projects answers a fixed user. Plans
-    are still stored with no owner."""
-    monkeypatch.setattr(projects, "_user_id", lambda: 1)
-    with saved_projects(settings, entries, user=None):
+def saved_projects_over_http(settings: Settings, entries: list[tuple[str, str, str]]) -> Iterator[None]:
+    """Like `saved_projects` for tests that call the tools over HTTP: requests
+    to `/api/mcp` skip the token check and run as the same user."""
+    with signed_in_mcp(), saved_projects(settings, entries):
         yield

@@ -99,17 +99,17 @@ class Store:
         )
         return plan_id
 
-    async def create_plan(self, session, name, project_type, project_name, state, owner_id=None):
+    async def create_plan(self, session, name, project_type, project_name, state, owner_id):
         self.owners.append(owner_id)
         self.writes += 1
         plan_id = self.add(state, name=name.strip(), kind=project_type, project=project_name.strip())
         return self.rows[plan_id]
 
-    async def get_plan(self, session, plan_id, owner_id=None):
+    async def get_plan(self, session, plan_id, owner_id):
         self.owners.append(owner_id)
         return self.rows.get(plan_id)
 
-    async def update_plan(self, session, plan_id, name, state, owner_id=None):
+    async def update_plan(self, session, plan_id, name, state, owner_id):
         self.owners.append(owner_id)
         if plan_id not in self.rows:
             return None
@@ -133,9 +133,9 @@ def store(monkeypatch):
         yield fake
 
 
-def use(fake: FakeAdo | None = None, *, user: int | None = 1, saved: list[tuple[str, str, str]] | None = None):
-    """Serve fake ADO to the tools through the `deps` seam, as `user` (None =
-    authentication disabled) with `saved` projects (default: the Fabrikam one)."""
+def use(fake: FakeAdo | None = None, *, user: int = 1, saved: list[tuple[str, str, str]] | None = None):
+    """Serve fake ADO to the tools through the `deps` seam, as `user`
+    with `saved` projects (default: the Fabrikam one)."""
     handler = fake or FakeAdo()
 
     @asynccontextmanager
@@ -630,7 +630,8 @@ def test_get_returns_the_full_stored_board_with_descriptions(store):
     state = stored_board()
     state["epics"][0]["description"] = "<p>kept</p>"
     plan_id = store.add(state)
-    result = ok("get_release_plan", {"planId": plan_id})
+    with deps.bind_user(1):
+        result = ok("get_release_plan", {"planId": plan_id})
     assert {"id", "state", "boardUrl"} <= result.keys()
     assert result["state"]["epics"][0]["description"] == "<p>kept</p>"
     assert result["boardUrl"].endswith(f"/release-plan/{plan_id}")
@@ -662,7 +663,7 @@ def test_database_errors_map_to_db_unavailable(exc):
 
 def test_unexpected_errors_are_generic_and_logged(caplog):
     caplog.set_level(logging.ERROR)
-    with deps.override_providers(session=_broken(RuntimeError("secret internal detail"))):
+    with deps.override_providers(session=_broken(RuntimeError("secret internal detail"))), deps.bind_user(1):
         text = failure("get_release_plan", {"planId": 1})
     assert UNEXPECTED_ERROR in text
     assert "secret internal detail" not in text
@@ -671,13 +672,13 @@ def test_unexpected_errors_are_generic_and_logged(caplog):
 
 
 def test_list_items_have_id_and_board_url_and_no_board_from_the_service(monkeypatch):
-    async def fake_list(session, page, owner_id=None):
+    async def fake_list(session, page, owner_id):
         now = datetime(2026, 1, 1, tzinfo=timezone.utc)
         record = PlanRecord(id=7, name="P", project_type="cloud", project_name="Proj", created_at=now, updated_at=now)
         return [record], 1
 
     monkeypatch.setattr(plans, "list_plans", fake_list)
-    with deps.override_providers(session=_fake_session):
+    with deps.override_providers(session=_fake_session), deps.bind_user(1):
         result = ok("list_release_plans", {})
     item = result["items"][0]
     assert {"id", "boardUrl"} <= item.keys() and "state" not in item
@@ -790,19 +791,10 @@ def test_tools_pass_the_current_user_as_owner(store):
     assert store.owners and set(store.owners) == {42}
 
 
-def test_create_and_update_need_a_signed_in_user_for_saved_projects(store):
-    plan_id = store.add(stored_board())
-    fake = FakeAdo()
-    with use(fake, user=None):
-        for name, args in (("create_release_plan", create_args()), ("update_release_plan", update_args(plan_id))):
-            assert projects.AUTH_REQUIRED in failure(name, args)
-    assert fake.requests == [] and store.writes == 0
-
-
 def test_list_passes_the_current_user(monkeypatch):
-    seen: list[int | None] = []
+    seen: list[int] = []
 
-    async def fake_list(session, page, owner_id=None):
+    async def fake_list(session, page, owner_id):
         seen.append(owner_id)
         return [], 0
 
@@ -813,7 +805,7 @@ def test_list_passes_the_current_user(monkeypatch):
 
 
 def test_a_plan_not_visible_to_the_caller_looks_like_not_found(store, monkeypatch):
-    async def invisible(session, plan_id, owner_id=None):
+    async def invisible(session, plan_id, owner_id):
         return None
 
     monkeypatch.setattr(plans, "get_plan", invisible)
@@ -859,13 +851,6 @@ def test_create_with_no_saved_projects_says_so_and_points_to_settings(store):
     assert "No Azure DevOps projects are saved" in text and "Settings" in text
 
 
-def test_create_needs_a_signed_in_user(store):
-    fake = FakeAdo()
-    with use(fake, user=None):
-        assert projects.AUTH_REQUIRED in failure("create_release_plan", create_args())
-    assert fake.requests == []
-
-
 def test_create_reports_an_unreadable_stored_pat_without_secrets(store, monkeypatch):
     from app.core import credentials
     from app.mcp_server.shared import saved_projects
@@ -900,16 +885,14 @@ def test_update_without_a_credential_for_the_stored_url_lists_saved_projects(sto
     assert fake.requests == [] and store.writes == 0
 
 
-def test_update_with_no_saved_projects_and_without_a_user(store):
+def test_update_with_no_saved_projects_says_so(store):
     plan_id = store.add(stored_board())
     with use(saved=[]):
         assert "No Azure DevOps projects are saved" in failure("update_release_plan", update_args(plan_id))
-    with use(user=None):
-        assert projects.AUTH_REQUIRED in failure("update_release_plan", update_args(plan_id))
 
 
 def test_validate_is_offline_and_never_looks_up_the_project():
     fake = FakeAdo()
-    with use(fake, user=None, saved=[]):
+    with use(fake, saved=[]):
         assert ok("validate_release_plan", validate_args()) == {"valid": True}
     assert fake.requests == []

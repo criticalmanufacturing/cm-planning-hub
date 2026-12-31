@@ -9,6 +9,7 @@ from app.api.shared.ado.connection import get_ado_http_client
 from app.core.config import Settings, get_settings
 from app.main import app
 from app.core.ado.backlog import truncate_description
+from mcp_helpers import signed_in_mcp
 
 HEADERS = {"Accept": "application/json, text/event-stream"}
 
@@ -27,7 +28,7 @@ INIT = _rpc(
 def running(monkeypatch):
     monkeypatch.setenv("DB_MIGRATE_ON_STARTUP", "false")
     get_settings.cache_clear()
-    with TestClient(app, base_url="http://localhost") as client:
+    with signed_in_mcp(), TestClient(app, base_url="http://localhost") as client:
         yield client
     get_settings.cache_clear()
 

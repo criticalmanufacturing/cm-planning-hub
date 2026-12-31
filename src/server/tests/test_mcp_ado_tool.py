@@ -42,9 +42,9 @@ def fixed(monkeypatch):
     monkeypatch.setattr(ado_backlog, "_utc_now", lambda: datetime(2026, 10, 23, 10, 0, 0, tzinfo=timezone.utc))
 
 
-def use(handler, *, user: int | None = 1, saved: list[tuple[str, str, str]] | None = None):
-    """Serve fake ADO to the tool through the `deps` seam, as `user` (None =
-    authentication disabled) with `saved` projects (default: the Fabrikam one)."""
+def use(handler, *, user: int = 1, saved: list[tuple[str, str, str]] | None = None):
+    """Serve fake ADO to the tool through the `deps` seam, as `user`
+    with `saved` projects (default: the Fabrikam one)."""
 
     @asynccontextmanager
     async def provider():
@@ -124,13 +124,6 @@ def test_no_saved_projects_says_so_and_points_to_settings():
     with use(FakeAdo(), saved=[]):
         text = failure("ado_fetch_backlog", ARGS)
     assert "No Azure DevOps projects are saved" in text and "Settings" in text
-
-
-def test_authentication_disabled_is_a_clear_error():
-    fake = FakeAdo()
-    with use(fake, user=None):
-        assert projects.AUTH_REQUIRED in failure("ado_fetch_backlog", ARGS)
-    assert fake.requests == []
 
 
 def test_the_saved_pat_is_sent_to_ado_and_a_stray_pat_argument_is_ignored():

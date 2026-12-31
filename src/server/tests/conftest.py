@@ -3,11 +3,19 @@ import os
 from pathlib import Path
 
 import pytest
-# The tests run without OIDC credentials: switch authentication off for the
-# whole process before the app is imported (the auth tests build their own app
-# with explicit settings). Set unconditionally so a developer's shell cannot
-# make the suite fail.
-os.environ["AUTH_ENABLED"] = "false"
+from cryptography.fernet import Fernet
+
+# Dummy sign-in settings, set before the app is imported so that the startup
+# check passes without a provider (the auth tests build their own app with
+# explicit settings). Set unconditionally so a developer's shell cannot make
+# the suite fail.
+os.environ.update(
+    OIDC_CLIENT_ID="test-client",
+    OIDC_METADATA_URL="https://idp.invalid/.well-known/openid-configuration",
+    SESSION_SECRET="test-session-secret-" + "x" * 32,
+    PAT_ENCRYPTION_KEY=Fernet.generate_key().decode(),
+    PUBLIC_BASE_URL="http://localhost",
+)
 
 from alembic import command
 from fastapi.testclient import TestClient
@@ -97,11 +105,11 @@ def migrated_db(db_url: str) -> str:
 
 @pytest.fixture()
 def clean_db(migrated_db: str) -> str:
-    """The migrated test database emptied for this test, holding only user 1:
-    the signed-in user `_bypass_auth` injects, which owns the boards REST tests
+    """The migrated test database emptied for this test, holding only user 1,
+    "Local developer": the signed-in user `_bypass_auth` injects, which owns the boards REST tests
     create (`release_plans.owner_id` is a foreign key to `users`)."""
     run_sql(migrated_db, "TRUNCATE release_plans, ado_credentials, users RESTART IDENTITY CASCADE")
-    run_sql(migrated_db, "INSERT INTO users (sub, email, name) VALUES ('test-user', 'test@example.com', 'Test User')")
+    run_sql(migrated_db, "INSERT INTO users (sub, email, name) VALUES ('local-developer', 'dev@localhost', 'Local developer')")
     return migrated_db
 
 

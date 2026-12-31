@@ -36,8 +36,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     Starlette only runs this inside `with TestClient(app)`. The existing tests
     use `TestClient(app)` without `with`, so they never run it and need no DB.
 
-    It first refuses to start when authentication is enabled but the OIDC
-    client or the session secret is missing (`Settings.auth_config_errors`).
+    It first refuses to start when the OIDC client, the session secret, the
+    PAT key or the public URL is missing or invalid (`Settings.auth_config_errors`).
 
     It also runs the MCP session manager. That can run only once per server
     instance, and tests enter this lifespan repeatedly, so each run builds a
@@ -62,7 +62,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 class McpEndpoint:
     """Hand `/api/mcp` to the MCP ASGI app of the running lifespan, behind
-    `McpAuthMiddleware` (bearer token; open when `AUTH_ENABLED` is false). An exact
+    `McpAuthMiddleware` (bearer token). An exact
     route (not a mount) so the path is served without a trailing-slash
     redirect. A class, because Starlette wraps plain functions as request
     handlers (GET only) instead of treating them as ASGI apps."""
@@ -84,8 +84,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Signed cookie holding only the user id; HttpOnly (Starlette default),
     # SameSite=Lax, Secure when the public URL is https. Without a configured
-    # secret (auth disabled; with auth on the lifespan refuses to start) a
-    # per-process random one is used. The middleware is plain ASGI and leaves
+    # secret a per-process random one is used until the lifespan refuses to
+    # start. The middleware is plain ASGI and leaves
     # `/api/mcp` untouched: it never reads a session there.
     app.add_middleware(
         SessionMiddleware,

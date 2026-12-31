@@ -12,7 +12,6 @@ from typing import Any
 from authlib.integrations.starlette_client import OAuth
 from fastapi import Depends
 
-from app.api.shared.errors import ApiError
 from app.core.config import Settings, get_settings
 
 
@@ -47,8 +46,3 @@ def build_oidc_client(settings: Settings) -> Any:
 def get_oidc_client(settings: Settings = Depends(get_settings)) -> Any:
     """The OIDC client; tests override this dependency with a fake."""
     return build_oidc_client(settings)
-
-
-def _require_enabled(settings: Settings) -> None:
-    if not settings.auth_enabled:
-        raise ApiError(503, "Authentication is disabled.")

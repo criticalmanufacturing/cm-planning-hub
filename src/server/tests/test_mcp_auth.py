@@ -323,7 +323,7 @@ def test_domain_not_allowed_is_a_403(monkeypatch):
 
 def run_middleware(headers: list[tuple[bytes, bytes]], monkeypatch, **overrides: Any):
     """Drive the middleware; returns (status, response headers, body, user seen by the app or 'not called')."""
-    monkeypatch.setattr(auth, "get_settings", lambda: settings(**{"auth_enabled": True, **overrides}))
+    monkeypatch.setattr(auth, "get_settings", lambda: settings(**overrides))
     seen: list[Any] = []
 
     async def app(scope, receive, send):
@@ -386,12 +386,8 @@ def test_middleware_binds_the_user_for_the_app(monkeypatch, fake_verifier):
     time_patch = monkeypatch.setattr(time, "time", lambda: NOW)  # noqa: F841 (the default clock is not used; fake verifier)
     status, _, body, user = run_middleware([(b"authorization", f"Bearer {sign()}".encode())], monkeypatch)
     assert (status, body, user) == (200, b"ok", 11)
-    assert deps.current_user_id() is None  # reset after the request
-
-
-def test_middleware_is_open_when_auth_is_disabled(monkeypatch):
-    status, _, _, user = run_middleware([], monkeypatch, auth_enabled=False)
-    assert (status, user) == (200, None)
+    with pytest.raises(RuntimeError):
+        deps.current_user_id()  # reset after the request
 
 
 def test_middleware_passes_non_http_scopes_through():
@@ -462,7 +458,7 @@ def test_issuer_missing_is_an_error():
 
 
 def call_metadata(monkeypatch, method="GET", fetch=None, **overrides: Any):
-    monkeypatch.setattr(auth, "get_settings", lambda: settings(**{"auth_enabled": True, "public_base_url": BASE, **overrides}))
+    monkeypatch.setattr(auth, "get_settings", lambda: settings(**{"public_base_url": BASE, **overrides}))
     v = TokenVerifier(settings(), fetch or Provider(), lambda: NOW)
     request = Request({"type": "http", "method": method, "path": "/x", "headers": [], "query_string": b""})
     with deps.override_providers(verifier=lambda s: v):
@@ -497,10 +493,6 @@ def test_metadata_options_is_a_cors_preflight(monkeypatch):
     assert response.status_code == 204 and "GET" in response.headers["access-control-allow-methods"]
 
 
-def test_metadata_is_not_served_when_auth_is_disabled(monkeypatch):
-    assert call_metadata(monkeypatch, auth_enabled=False).status_code == 404
-
-
 def test_metadata_is_503_when_the_provider_is_down(monkeypatch):
     async def boom(url, bearer):
         raise OSError("down")
@@ -518,3 +510,12 @@ def test_app_registers_only_the_root_metadata_path():
     assert "/.well-known/oauth-protected-resource/api/mcp" not in routes
     assert "/api/.well-known/oauth-protected-resource" not in routes
 
+
+
+def test_current_user_id_needs_a_bound_user():
+    with pytest.raises(RuntimeError):
+        deps.current_user_id()
+    with deps.bind_user(4):
+        assert deps.current_user_id() == 4
+    with pytest.raises(RuntimeError):
+        deps.current_user_id()

@@ -289,7 +289,7 @@ async def sprint_history(
     settings: Settings = Depends(get_settings),
     http: httpx.AsyncClient = Depends(get_ado_http_client),
     session: AsyncSession = Depends(get_session),
-    user_id: int | None = Depends(require_user),
+    user_id: int = Depends(require_user),
 ):
     """JSON `{source, projectUrl, pat?, iterationPaths}`: the resolved User
     Stories and Bugs under the chosen Iteration paths, the Monte Carlo sprint

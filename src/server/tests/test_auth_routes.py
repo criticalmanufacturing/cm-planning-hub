@@ -1,7 +1,7 @@
 """Unit tests for the auth routes and the protection of the other routers.
 
-Each test builds its own app with `create_app(settings)` (authentication on,
-unlike the global `app` the rest of the suite uses), a fake OIDC client and a
+Each test builds its own app with `create_app(settings)` (real
+session checks, unlike the global `app` the rest of the suite uses), a fake OIDC client and a
 fake database session; nothing touches the OIDC provider or PostgreSQL."""
 from urllib.parse import parse_qs, urlparse
 
@@ -29,7 +29,6 @@ def make_settings(**overrides) -> Settings:
         oidc_client_id="client-id",
         oidc_client_secret="",
         session_secret="s" * 32,
-        auth_enabled=True,
         public_base_url="http://localhost:8080",
     )
     values.update(overrides)
@@ -131,14 +130,6 @@ def test_login_ignores_the_request_host_for_the_redirect_uri():
     client, oidc, _ = build()
     client.get("/api/auth/login", headers={"Host": "evil.example", "X-Forwarded-Host": "evil.example"}, follow_redirects=False)
     assert oidc.redirect_uri == "http://localhost:8080/api/auth/callback"
-
-
-def test_login_and_callback_are_unavailable_when_auth_is_disabled():
-    client, _, _ = build(make_settings(auth_enabled=False))
-    for path in ("/api/auth/login", "/api/auth/callback"):
-        response = client.get(path, follow_redirects=False)
-        assert response.status_code == 503
-        assert response.json() == {"errors": ["Authentication is disabled."]}
 
 
 # --- callback --------------------------------------------------------------
@@ -258,13 +249,6 @@ def test_me_with_a_user_that_no_longer_exists_is_401_and_clears_the_session():
     assert client.get("/api/auth/me").status_code == 401  # the cookie is gone
 
 
-def test_me_when_auth_is_disabled_returns_the_dev_user():
-    client, _, _ = build(make_settings(auth_enabled=False))
-    response = client.get("/api/auth/me")
-    assert response.status_code == 200
-    assert response.json()["email"] == "dev@localhost"
-
-
 def test_logout_clears_the_session():
     client, _, _ = build()
     login(client)
@@ -367,13 +351,11 @@ def test_a_cookie_signed_with_another_secret_is_rejected():
     assert client.get("/api/plan").status_code == 401
 
 
-def test_disabled_auth_lets_protected_routes_through_without_a_session_or_header():
-    client, _, _ = build(make_settings(auth_enabled=False))
-    assert client.post("/api/ado/connect", json={}).status_code == 422
-
-
-def test_request_cannot_switch_auth_off():
+def test_neither_the_request_nor_the_environment_switches_sign_in_off(monkeypatch):
+    monkeypatch.setenv("AUTH_ENABLED", "false")
     client, _, _ = build()
+    for path in ("/api/auth/me", "/api/settings/ado-credentials"):
+        assert client.get(path).status_code == 401
     headers = {"X-Auth-Enabled": "false", "AUTH_ENABLED": "false", "Authorization": "Bearer x"}
     assert client.get("/api/plan?auth_enabled=false", headers=headers).status_code == 401
 

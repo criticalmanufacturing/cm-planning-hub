@@ -54,14 +54,21 @@ def token_verifier(settings: Settings) -> Any:
     return _verifier_provider(settings)
 
 
-def current_user_id() -> int | None:
-    """The authenticated user's id (set by `McpAuthMiddleware`), or None when
-    authentication is off. Tools pass it as `owner_id` to `app.core.plans`."""
-    return _current_user.get()
+def current_user_id() -> int:
+    """The authenticated user's id (set by `McpAuthMiddleware`). Tools pass it
+    as `owner_id` to `app.core.plans`.
+
+    Raises:
+        RuntimeError: no user is bound, which can only be a programming error.
+    """
+    user_id = _current_user.get()
+    if user_id is None:
+        raise RuntimeError("No MCP user is bound.")
+    return user_id
 
 
 @contextmanager
-def bind_user(user_id: int | None) -> Iterator[None]:
+def bind_user(user_id: int) -> Iterator[None]:
     """Make `user_id` the current user for the duration of the block."""
     token = _current_user.set(user_id)
     try:

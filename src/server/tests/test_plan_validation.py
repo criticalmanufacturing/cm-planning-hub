@@ -141,8 +141,8 @@ def test_out_of_range_ids_are_unknown_without_a_query(plan_id):
     import asyncio
 
     async def main():
-        assert await get_plan(None, plan_id) is None
-        assert await update_plan(None, plan_id, "n", STATE) is None
-        assert await delete_plan(None, plan_id) is False
+        assert await get_plan(None, plan_id, 1) is None
+        assert await update_plan(None, plan_id, "n", STATE, 1) is None
+        assert await delete_plan(None, plan_id, 1) is False
 
     asyncio.run(main())

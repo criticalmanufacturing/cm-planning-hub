@@ -5,7 +5,7 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.shared.auth.dependencies import require_user
-from app.api.shared.settings.errors import ERROR_RESPONSES, _not_found, _user
+from app.api.shared.settings.errors import ERROR_RESPONSES, _not_found
 from app.core.db import get_session
 from app.core.models import AdoCredential
 
@@ -24,9 +24,9 @@ async def _delete_credential(session: AsyncSession, user_id: int, credential_id:
 async def delete_credential(
     credential_id: int,
     session: AsyncSession = Depends(get_session),
-    user_id: int | None = Depends(require_user),
+    user_id: int = Depends(require_user),
 ):
-    if not await _delete_credential(session, _user(user_id), credential_id):
+    if not await _delete_credential(session, user_id, credential_id):
         return _not_found(credential_id)
     return Response(status_code=204)
 

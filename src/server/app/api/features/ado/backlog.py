@@ -70,7 +70,7 @@ async def backlog(
     settings: Settings = Depends(get_settings),
     http: httpx.AsyncClient = Depends(get_ado_http_client),
     session: AsyncSession = Depends(get_session),
-    user_id: int | None = Depends(require_user),
+    user_id: int = Depends(require_user),
 ):
     """JSON `{source, projectUrl, pat?, scopeType, scopePath}`: the Epics and
     Features under the chosen Area or Iteration path, plus the iterations.

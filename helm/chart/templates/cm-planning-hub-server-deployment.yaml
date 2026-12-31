@@ -27,8 +27,6 @@ spec:
               value: {{ .Values.public_http_address | quote }}
             - name: PUBLIC_BASE_URL
               value: {{ printf "https://%s" .Values.public_http_address | quote }}
-            - name: AUTH_ENABLED
-              value: "true"
             - name: AUTH_ALLOWED_EMAIL_DOMAINS
               value: {{ .Values.auth.allowedEmailDomains | quote }}
             - name: SESSION_MAX_AGE_SECONDS

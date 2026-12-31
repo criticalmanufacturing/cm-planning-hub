@@ -76,14 +76,6 @@ def test_resolve_project_with_an_unusable_key_raises_credentials_unavailable():
             run(resolve_project(None, Settings(ado_allowed_hosts=("dev.azure.com",), ado_timeout_seconds=5.0), 1, "Alpha"))
 
 
-def test_tool_helpers_need_a_signed_in_user():
-    with saved_projects(SETTINGS, SAVED, user=None):
-        with pytest.raises(ToolError, match="signed-in user"):
-            run(projects.resolve_connection("Alpha", "area", "Alpha"))
-        with pytest.raises(ToolError, match="signed-in user"):
-            run(pat_for_stored_connection({"projectUrl": CLOUD}, "Alpha"))
-
-
 def test_resolve_connection_returns_the_connection_without_the_pat():
     with saved_projects(SETTINGS, SAVED):
         connection, pat = run(projects.resolve_connection("alpha", "iteration", "Alpha\\Sprint 1"))

@@ -11,7 +11,7 @@ from app.core.db import get_session
 
 
 async def get_plan(
-    plan_id: int, session: AsyncSession = Depends(get_session), user_id: int | None = Depends(require_user)
+    plan_id: int, session: AsyncSession = Depends(get_session), user_id: int = Depends(require_user)
 ):
     plan = await plans.get_plan(session, plan_id, user_id)
     return PlanDetail.model_validate(plan, from_attributes=True) if plan else _not_found(plan_id)

@@ -66,9 +66,9 @@ def update_args(plan_id, **overrides):
 
 
 @pytest.fixture(autouse=True)
-def saved_project(monkeypatch):
+def saved_project():
     """The user's saved Azure DevOps project (the PAT is never an argument)."""
-    with saved_projects_over_http(monkeypatch, LOCAL_SETTINGS, SAVED):
+    with saved_projects_over_http(LOCAL_SETTINGS, SAVED):
         yield
 
 
@@ -443,7 +443,7 @@ def test_ado_fetch_backlog_over_http_equals_the_rest_route(mcp, fixed_clock):
 
 def test_ado_fetch_backlog_allowlist_and_field_errors(mcp):
     with deps.override_providers(ado_client=_serve(_fake_ado())):
-        with saved_projects(LOCAL_SETTINGS, [(PROJECT_NAME, "https://evil.example.com/org/Proj", PAT)], user=None):
+        with saved_projects(LOCAL_SETTINGS, [(PROJECT_NAME, "https://evil.example.com/org/Proj", PAT)]):
             blocked = mcp.fail("ado_fetch_backlog", _ado_args())
         assert "evil.example.com" in blocked or "allowed" in blocked.lower() or "host" in blocked.lower()
         unknown = mcp.fail("ado_fetch_backlog", _ado_args(projectName="Nope"))
