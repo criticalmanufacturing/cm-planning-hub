@@ -1,4 +1,4 @@
-"""Unit tests for plan owner scoping (core/plans.py, features/release_plan) and
+"""Unit tests for the plan queries and the user each route passes to them, and
 the user-row check of `require_user`. Scripted session, no PostgreSQL."""
 import asyncio
 from datetime import datetime, timezone
@@ -13,6 +13,9 @@ from app.api.shared.errors import ApiError
 from app.core.models import ReleasePlanRow, User
 from app.core import plans
 from app.core.plans import PlanDetailRecord
+from app.mcp_server.tools.release_plan.get_release_plan import _get_owned_plan
+from app.mcp_server.tools.release_plan.list_release_plans import _list_owned_plans
+from app.mcp_server.tools.release_plan.update_release_plan import _update_owned_plan
 from fake_session import FakeSession
 
 STATE = {"schema": "release-planner-features", "milestones": []}
@@ -33,37 +36,48 @@ def plan_row(id: int = 4, owner_id: int = 1) -> ReleasePlanRow:
 OWNED = "release_plans.owner_id = 5"
 
 
-# --- core/plans.py ----------------------------------------------------------------
+# --- the queries -------------------------------------------------------------------
 
 
 def assert_owner_only(sql: str) -> None:
-    assert OWNED in sql and "IS NULL" not in sql
+    assert OWNED in sql and "release_plan_shares" not in sql
 
 
-def test_list_filters_count_and_page_on_the_owner_only():
+def test_owned_list_filters_count_and_page_on_the_owner_only():
     session = FakeSession([plan_row(owner_id=5)], scalar_value=1)
-    items, total = run(plans.list_plans(session, 1, 5))
+    items, total = run(_list_owned_plans(session, 1, 5))
     assert total == 1 and len(items) == 1
     for index in (0, 1):
         assert_owner_only(session.sql(index))
 
 
-def test_get_filters_on_the_owner_only():
+def test_shared_list_covers_owned_and_shared_plans_and_says_which():
+    session = FakeSession([(plan_row(4, owner_id=5), None), (plan_row(3, owner_id=9), "read")], scalar_value=2)
+    items, total = run(list_plans._list_plans(session, 2, 5))
+    assert total == 2 and [(record.id, access) for record, access in items] == [(4, "owner"), (3, "read")]
+    for index in (0, 1):
+        sql = session.sql(index)
+        assert "LEFT OUTER JOIN release_plan_shares" in sql and "release_plan_shares.user_id = 5" in sql
+        assert f"{OWNED} OR release_plan_shares.user_id IS NOT NULL" in sql
+    assert "LIMIT 10 OFFSET 10" in session.sql(1)
+
+
+def test_owned_get_filters_on_the_owner_only():
     session = FakeSession([plan_row(4, owner_id=5)])
-    assert run(plans.get_plan(session, 4, 5)).id == 4
+    assert run(_get_owned_plan(session, 4, 5)).id == 4
     assert "release_plans.id = 4 AND " + OWNED in session.sql()
     assert_owner_only(session.sql())
 
 
-def test_get_of_a_plan_owned_by_someone_else_is_none():
-    assert run(plans.get_plan(FakeSession([]), 4, 5)) is None
+def test_owned_get_of_a_plan_owned_by_someone_else_is_none():
+    assert run(_get_owned_plan(FakeSession([]), 4, 5)) is None
 
 
 @pytest.mark.parametrize("plan_id", [0, -1, 2**31])
 def test_impossible_ids_never_query(plan_id):
     session = FakeSession([plan_row()])
-    assert run(plans.get_plan(session, plan_id, 5)) is None
-    assert run(plans.update_plan(session, plan_id, "n", STATE, 5)) is None
+    assert run(_get_owned_plan(session, plan_id, 5)) is None
+    assert run(_update_owned_plan(session, plan_id, "n", STATE, 5)) is None
     assert run(_delete_plan(session, plan_id, 5)) is False
     assert session.statements == []
 
@@ -74,19 +88,39 @@ def test_create_sets_the_owner():
     assert session.added[0].owner_id == 5 and session.added[0].name == "N"
 
 
-def test_update_of_an_invisible_plan_is_none_and_writes_nothing():
+def test_owned_update_of_an_invisible_plan_is_none_and_writes_nothing():
     session = FakeSession([])
-    assert run(plans.update_plan(session, 4, "n", STATE, 5)) is None
+    assert run(_update_owned_plan(session, 4, "n", STATE, 5)) is None
     assert session.commits == 0
     assert_owner_only(session.sql())
 
 
-def test_update_filters_on_the_owner_and_keeps_it():
+def test_owned_update_filters_on_the_owner_and_keeps_it():
     existing = plan_row(owner_id=5)
     session = FakeSession([existing])
-    updated = run(plans.update_plan(session, 4, " New ", STATE, 5))
+    updated = run(_update_owned_plan(session, 4, " New ", STATE, 5))
     assert updated.name == "New" and existing.owner_id == 5
     assert_owner_only(session.sql(0))
+
+
+def test_update_after_the_access_check_keeps_the_owner_and_commits():
+    existing = plan_row(owner_id=9)
+    session = FakeSession([existing])
+    updated = run(update_plan._update_plan(session, 4, " New ", STATE))
+    assert updated.name == "New" and existing.owner_id == 9 and session.commits == 1
+
+
+def test_update_of_a_plan_that_is_gone_writes_nothing():
+    session = FakeSession([])
+    assert run(update_plan._update_plan(session, 4, "n", STATE)) is None
+    assert session.commits == 0
+
+
+def test_get_after_the_access_check_reads_the_plan_by_id():
+    session = FakeSession([plan_row(4)])
+    assert run(get_plan._get_plan(session, 4)).state == STATE
+    assert "release_plans.id = 4" in session.sql()
+    assert run(get_plan._get_plan(FakeSession([]), 4)) is None
 
 
 def test_delete_filters_on_the_owner_and_is_false_when_not_visible():
@@ -103,17 +137,16 @@ def test_delete_filters_on_the_owner_and_is_false_when_not_visible():
 def recorded(monkeypatch):
     calls: list[tuple] = []
 
-    async def fake_list(session, page, owner_id):
-        calls.append(("list", owner_id))
+    async def fake_list(session, page, user_id):
+        calls.append(("list", user_id))
         return [], 0
 
-    async def fake_get(session, plan_id, owner_id):
-        calls.append(("get", owner_id))
+    async def fake_access(session, plan_id, user_id):
+        calls.append(("access", user_id))
         return None
 
-    async def fake_update(session, plan_id, name, state, owner_id):
-        calls.append(("update", owner_id))
-        return None
+    async def fake_require_owner(session, plan_id, user_id):
+        calls.append(("owner", user_id))
 
     async def fake_delete(session, plan_id, owner_id):
         calls.append(("delete", owner_id))
@@ -126,10 +159,12 @@ def recorded(monkeypatch):
             created_at=NOW, updated_at=NOW, state=state,
         )
 
-    for name, fn in [("list_plans", fake_list), ("get_plan", fake_get), ("update_plan", fake_update),
-                     ("create_plan", fake_create)]:
-        monkeypatch.setattr(plans, name, fn)
+    monkeypatch.setattr(list_plans, "_list_plans", fake_list)
+    monkeypatch.setattr(get_plan, "plan_access", fake_access)
+    monkeypatch.setattr(update_plan, "plan_access", fake_access)
+    monkeypatch.setattr(delete_plan, "require_owner", fake_require_owner)
     monkeypatch.setattr(delete_plan, "_delete_plan", fake_delete)
+    monkeypatch.setattr(plans, "create_plan", fake_create)
     return calls
 
 
@@ -150,7 +185,7 @@ def test_every_plan_route_scopes_by_the_session_user(recorded):
     run(create_plan.create_plan(
         StubRequest({"name": "n", "projectType": "cloud", "projectName": "P", "state": STATE}), session, 5
     ))
-    assert recorded == [("list", 5), ("get", 5), ("update", 5), ("delete", 5), ("create", 5)]
+    assert recorded == [("list", 5), ("access", 5), ("access", 5), ("owner", 5), ("delete", 5), ("create", 5)]
     assert get.status_code == update.status_code == delete.status_code == 404
 
 

@@ -4,6 +4,7 @@ import { createMemoryRouter, Outlet, RouterProvider, useLocation, type RouteObje
 import { AuthProvider } from "../authStore";
 import type { AuthUser } from "../lib/auth/types";
 import { ToastProvider } from "../components/Toast";
+import type { PlanAccess } from "../lib/releasePlan/planTypes";
 import type { ReleasePlan } from "../lib/releasePlan/types";
 import { ReleasePlanProvider } from "../releasePlanStore";
 import type { AdoCredential } from "../lib/settings/types";
@@ -31,7 +32,7 @@ export function ProbeLayout() {
 /** Renders `element` at `path` (a route pattern; `initialEntry` is the URL to open, default `path`) with stub pages for the other routes, so a
  * navigation shows up as `location` changing. Uses a memory *data* router, so `useBlocker` works. The Monte Carlo store starts
  * from `dataSource` / `validation` / `execution` / `excludedSprints` (default none). The Release Plan store starts
- * from `initialPlan` (default none) saved as `initialPlanId` (default none). The settings store starts empty and unfetched, or loaded with `initialCredentials`. The auth store starts signed in as
+ * from `initialPlan` (default none) saved as `initialPlanId` (default none) with `initialAccess` (default owner). The settings store starts empty and unfetched, or loaded with `initialCredentials`. The auth store starts signed in as
  * `TEST_USER`; pass `initialUser: null` for an anonymous visitor (no `/api/auth/me` request is made). */
 export function renderAt(
   path: string,
@@ -44,6 +45,7 @@ export function renderAt(
     routes = {},
     initialPlan = null,
     initialPlanId = null,
+    initialAccess,
     initialEntry = path,
     initialUser = TEST_USER,
     initialCredentials,
@@ -55,6 +57,7 @@ export function renderAt(
     routes?: Record<string, ReactElement>;
     initialPlan?: ReleasePlan | null;
     initialPlanId?: number | null;
+    initialAccess?: PlanAccess;
     initialEntry?: string;
     initialUser?: AuthUser | null;
     initialCredentials?: AdoCredential[];
@@ -79,7 +82,7 @@ export function renderAt(
       <AuthProvider initialUser={initialUser}>
         <SettingsProvider initialItems={initialCredentials}>
           <ForecastProvider initialDataSource={dataSource} initialValidation={validation} initialExecution={execution} initialExcludedSprints={excludedSprints}>
-            <ReleasePlanProvider initialPlan={initialPlan} initialPlanId={initialPlanId}>
+            <ReleasePlanProvider initialPlan={initialPlan} initialPlanId={initialPlanId} initialAccess={initialAccess}>
               <RouterProvider router={router} />
             </ReleasePlanProvider>
           </ForecastProvider>

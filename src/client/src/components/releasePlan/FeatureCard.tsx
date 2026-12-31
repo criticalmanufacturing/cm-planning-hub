@@ -11,7 +11,8 @@ export const SELECT_TOOLTIP_SUFFIX = " · Ctrl+click to select several features 
 /**
  * Purple Feature card. Draggable; a click goes to `onClick` (the board decides
  * between Ctrl/⌘+click selection and opening the details), Enter/Space open the
- * details. A selected card shows a gold outline and a ✓ badge.
+ * details. A selected card shows a gold outline and a ✓ badge. With `readOnly`
+ * it can't be dragged and the tooltip doesn't mention selecting.
  */
 export function FeatureCard({
   feature,
@@ -21,6 +22,7 @@ export function FeatureCard({
   onDragEnd,
   selected = false,
   dragging = false,
+  readOnly = false,
 }: {
   feature: Feature;
   /** Opens the details (Enter/Space). */
@@ -33,6 +35,8 @@ export function FeatureCard({
   selected?: boolean;
   /** Being dragged (`.dragging`). */
   dragging?: boolean;
+  /** The plan can't be changed. */
+  readOnly?: boolean;
 }) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Enter" || event.key === " ") {
@@ -40,20 +44,20 @@ export function FeatureCard({
       onOpen();
     }
   };
-  const className = `card feature fcard${isDone(feature) ? " done" : ""}${selected ? " selected" : ""}${dragging ? " dragging" : ""}`;
+  const className = `card feature fcard${isDone(feature) ? " done" : ""}${selected ? " selected" : ""}${dragging ? " dragging" : ""}${readOnly ? " ro" : ""}`;
   return (
     <div
       className={className}
       data-feature={String(feature.id)}
       role="button"
       tabIndex={0}
-      title={featureTooltip(feature) + SELECT_TOOLTIP_SUFFIX}
+      title={featureTooltip(feature) + (readOnly ? "" : SELECT_TOOLTIP_SUFFIX)}
       style={{ height: L.CARD_H }}
-      draggable
+      draggable={!readOnly}
       onClick={onClick}
       onKeyDown={onKeyDown}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
+      onDragStart={readOnly ? undefined : onDragStart}
+      onDragEnd={readOnly ? undefined : onDragEnd}
     >
       <div className="id">
         <span>

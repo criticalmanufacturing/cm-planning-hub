@@ -11,8 +11,9 @@ and stored on the server, so they are available from any browser.
 
 The entry page has the **Create from Azure DevOps** card and the list of
 **Saved release plans**. Each board has its own address, `/release-plan/<id>`,
-so it can be reloaded or shared as a link; an unknown or deleted plan sends you
-back to `/release-plan`.
+so it can be reloaded or sent as a link to someone who has access to it; an
+unknown or deleted plan, or one you have no access to, sends you back to
+`/release-plan`.
 
 AI agents can also create and update plans: see
 [Using the Release Plan from an AI agent](../README.md#using-the-release-plan-from-an-ai-agent-mcp).
@@ -27,12 +28,31 @@ AI agents can also create and update plans: see
 
 ## Saved release plans
 
-The entry page lists the stored plans, most recently modified first, 10 per
-page (**Previous** / **Next**). Each row shows the plan name (a link that
+The entry page lists your plans and the ones shared with you, most recently
+modified first, 10 per page (**Previous** / **Next**). Each row shows the plan name (a link that
 opens the board), the project (`On Prem · <project>` or
 `Collaboration Hub · <project>`), and when it was created and last modified.
-**Delete** asks for confirmation and removes the plan permanently. Plan names
-don't have to be unique.
+**Delete** asks for confirmation and removes the plan permanently, also for the
+people it is shared with. Plan names don't have to be unique.
+
+## Sharing a plan
+
+Only you see the plans you create, until you share them:
+
+1. Click **Share** in the plan's row or in the board toolbar.
+2. Type the characters of a person's name or email and choose them from
+   the suggestions. Only people who have already signed in to the Planning Hub
+   can be found. Repeat for everyone you want to add.
+3. Click **Share**. Everyone selected gets **Read only** access.
+
+A plan shared with you appears in your list with a **Shared with you** badge and
+your access level. Only its owner can share or delete it.
+
+A **Read only** board says so at the top. You can use every view, zoom, the
+filters, the work-item details and Export PNG, but you can't change, sync or
+save it. Reopen the board to see the owner's latest changes.
+
+AI agents work only on plans you own, not on plans shared with you.
 
 ## The board
 

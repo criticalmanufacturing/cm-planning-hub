@@ -4,8 +4,11 @@ import { deletePlan, listPlans } from "../../lib/releasePlan/planApi";
 import type { PlanListResponse, PlanSummary } from "../../lib/releasePlan/planTypes";
 import { projectLabel } from "../../lib/releasePlan/selectors";
 import { errorMessages, useToast } from "../Toast";
+import { ShareIcon } from "../icons/ShareIcon";
 import { TrashIcon } from "../icons/TrashIcon";
 import { DeletePlanDialog } from "./DeletePlanDialog";
+import { SharedBadge } from "./SharedBadge";
+import { SharePlanModal } from "./SharePlanModal";
 
 type ListState = { kind: "loading" } | { kind: "error"; messages: string[] } | { kind: "ready"; data: PlanListResponse };
 
@@ -17,13 +20,15 @@ const formatDate = (iso: string): string => new Date(iso).toLocaleString();
 /**
  * "Saved release plans" on the Release Plan home page: one page of the server's
  * plans (most recently updated first) as a table (name linking to the board,
- * project, created, last modified, Delete), with Previous/Next and "Page X of Y"
+ * project, created, last modified, Share and Delete), with Previous/Next and "Page X of Y"
  * when there is more than one page. Shows loading, empty and error (with Retry)
  * states. Delete asks {@link DeletePlanDialog}, then calls `deletePlan`, toasts
  * and refetches the page (one page back when it was the last item of a page
  * after the first); a failure shows an error toast and refetches the page. A page past the end
  * (with `total > 0`) moves to the last page. A list request is aborted
  * on unmount and when the page changes, and aborted responses are ignored.
+ * Plans shared with the user have a "Shared with you" badge instead of Share and
+ * Delete; Share opens {@link SharePlanModal}.
  */
 export function PlanList() {
   const { showInfo, showError } = useToast();
@@ -31,6 +36,7 @@ export function PlanList() {
   const [reloadKey, setReloadKey] = useState(0);
   const [state, setState] = useState<ListState>({ kind: "loading" });
   const [pendingDelete, setPendingDelete] = useState<PlanSummary | null>(null);
+  const [sharing, setSharing] = useState<PlanSummary | null>(null);
   const deleting = useRef(false);
 
   useEffect(() => {
@@ -59,6 +65,7 @@ export function PlanList() {
 
   const retry = useCallback(() => setReloadKey((k) => k + 1), []);
   const cancelDelete = useCallback(() => setPendingDelete(null), []);
+  const closeShare = useCallback(() => setSharing(null), []);
 
   const confirmDelete = async () => {
     if (!pendingDelete || deleting.current) {
@@ -142,17 +149,34 @@ export function PlanList() {
                       >
                         {item.name}
                       </Link>
+                      {item.access !== "owner" && <SharedBadge access={item.access} className="ml-2" />}
                     </td>
                     <td className="px-4 py-2 text-fg-muted">{projectLabel(item.projectType, item.projectName)}</td>
                     <td className="px-4 py-2 text-fg-muted">{formatDate(item.createdAt)}</td>
                     <td className="px-4 py-2 text-fg-muted">{formatDate(item.updatedAt)}</td>
                     <td className="px-4 py-2 text-right">
-                      <button type="button" aria-label={`Delete ${item.name}`} onClick={() => setPendingDelete(item)}
-                        title="Delete"
-                        className="rounded border border-danger/60 p-1.5 text-danger hover:bg-danger hover:text-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-danger"
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
+                      {item.access === "owner" && (
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            aria-label={`Share ${item.name}`}
+                            title="Share"
+                            onClick={() => setSharing(item)}
+                            className="rounded border border-line-bold p-1.5 text-fg-soft hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--cm-light-blue)]"
+                          >
+                            <ShareIcon className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${item.name}`}
+                            title="Delete"
+                            onClick={() => setPendingDelete(item)}
+                            className="rounded border border-danger/60 p-1.5 text-danger hover:bg-danger hover:text-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-danger"
+                          >
+                            <TrashIcon className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -180,6 +204,7 @@ export function PlanList() {
         </>
       )}
       <DeletePlanDialog name={pendingDelete ? pendingDelete.name : null} onConfirm={() => void confirmDelete()} onCancel={cancelDelete} />
+      <SharePlanModal plan={sharing} onClose={closeShare} />
     </section>
   );
 }

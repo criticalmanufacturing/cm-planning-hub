@@ -1,7 +1,8 @@
 from datetime import datetime
+from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, Integer, Text, UniqueConstraint, func, text
+from sqlalchemy import Enum, ForeignKey, Index, Integer, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TIMESTAMP
@@ -32,6 +33,41 @@ class ReleasePlanRow(Base):
     __table_args__ = (
         Index("ix_release_plans_updated_at_id", text("updated_at DESC"), text("id DESC")),
     )
+
+
+class ShareAccess(StrEnum):
+    """The level a plan is shared with. Ownership is not a level: it comes
+    from `release_plans.owner_id`."""
+
+    READ = "read"
+    WRITE = "write"
+
+
+class ReleasePlanShare(Base):
+    """A user's access to a plan of someone else (table `release_plan_shares`);
+    deleting the plan or the user deletes it."""
+
+    __tablename__ = "release_plan_shares"
+
+    plan_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("release_plans.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    # A checked varchar, not a native enum, so a migration can change the values.
+    access: Mapped[ShareAccess] = mapped_column(
+        Enum(
+            ShareAccess,
+            name="ck_release_plan_shares_access",
+            native_enum=False,
+            create_constraint=True,
+            length=None,
+            values_callable=lambda levels: [level.value for level in levels],
+        ),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
 
 
 class User(Base):

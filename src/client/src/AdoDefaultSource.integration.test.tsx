@@ -62,7 +62,7 @@ const ONPREM_SAVED = { source: "onprem", projectUrl: "https://tfs.example.com/C/
 
 /** `POST /api/plan` answer for the create flow (the new plan gets id 42). */
 const createdPlan = () =>
-  json({ id: 42, name: "Proj", projectType: "cloud", projectName: "Proj", createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z", state: {} }, 201);
+  json({ id: 42, name: "Proj", projectType: "cloud", projectName: "Proj", createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z", access: "owner", state: {} }, 201);
 
 function mockFetch(routes: Record<string, () => Response>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, _init: RequestInit = {}) => {

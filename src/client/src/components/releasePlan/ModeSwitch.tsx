@@ -18,10 +18,11 @@ const MODES: ReadonlyArray<{ mode: Mode; title: string; icon: string }> = [
  * Releases/Sprints radio group. Selecting the other mode asks for confirmation
  * (template text, `ConfirmDialog`), then dispatches `setMode` and toasts
  * "Milestones switched to …". Switching to Sprints with no iteration leaves only
- * toasts "No Iteration Paths below the project root were found".
+ * toasts "No Iteration Paths below the project root were found". Disabled on a
+ * read-only board.
  */
 export function ModeSwitch({ plan }: { plan: ReleasePlan }) {
-  const { dispatch } = useReleasePlan();
+  const { dispatch, readOnly } = useReleasePlan();
   const { showInfo } = useToast();
   const [pending, setPending] = useState<{ mode: Mode; message: string } | null>(null);
 
@@ -47,7 +48,7 @@ export function ModeSwitch({ plan }: { plan: ReleasePlan }) {
     <>
       <div className="tabs modes" role="radiogroup" aria-label="Milestones as" title="Milestone type">
         {MODES.map(({ mode, title, icon }) => (
-          <button key={mode} type="button" role="radio" aria-checked={plan.mode === mode} title={title} onClick={() => select(mode)}>
+          <button key={mode} type="button" role="radio" aria-checked={plan.mode === mode} title={title} disabled={readOnly} onClick={() => select(mode)}>
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
               <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d={icon} />
             </svg>

@@ -91,7 +91,7 @@ function mockNetwork(
     signals.push(init?.signal ?? undefined);
     if (url === "/api/plan") {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      created = { id: 42, ...body, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z" };
+      created = { id: 42, ...body, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z", access: "owner" };
       return json(created, 201);
     }
     if (url === "/api/plan/42" && created) {

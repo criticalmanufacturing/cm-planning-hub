@@ -109,13 +109,13 @@ function mockNetwork(backlogs: (() => Response)[], existing?: ReleasePlan) {
   let backlogCalls = 0;
   putCount = 0;
   serverPlan = existing ?? null;
-  serverDetail = existing ? { id: 1, name: existing.name, projectType: "onprem", projectName: "Proj", createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z" } : null;
+  serverDetail = existing ? { id: 1, name: existing.name, projectType: "onprem", projectName: "Proj", createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z", access: "owner" } : null;
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "/api/plan") {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       serverPlan = body.state as ReleasePlan;
-      serverDetail = { id: 42, ...body, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z" };
+      serverDetail = { id: 42, ...body, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z", access: "owner" };
       delete serverDetail.state;
       return json({ ...serverDetail, state: serverPlan }, 201);
     }

@@ -4,6 +4,7 @@ import { ADO_CONNECTION_KEY } from "../../lib/releasePlan/constants";
 import { defaultPlanName, planFromBacklog } from "../../lib/releasePlan/fromBacklog";
 import { createPlan } from "../../lib/releasePlan/planApi";
 import { validatePlanName } from "../../lib/releasePlan/planName";
+import type { PlanAccess } from "../../lib/releasePlan/planTypes";
 import type { ReleasePlan } from "../../lib/releasePlan/types";
 import type { AdoConnection, AdoScopedRequest } from "../../lib/ado/types";
 
@@ -12,6 +13,7 @@ interface CreatedPlan {
   id: number;
   plan: ReleasePlan;
   warnings: string[];
+  access: PlanAccess;
 }
 
 interface AdoConnectModalProps {
@@ -19,8 +21,8 @@ interface AdoConnectModalProps {
   open: boolean;
   /** Cancel, Esc or a backdrop click; an in-flight request is aborted. */
   onClose: () => void;
-  /** The plan was saved on the server (`id`); `plan` is the board that was sent (named as typed) and `warnings` come from the backlog. The caller closes the modal. */
-  onCreated: (id: number, plan: ReleasePlan, warnings: string[]) => void;
+  /** The plan was saved on the server (`id`); `plan` is the board that was sent (named as typed), `warnings` come from the backlog and `access` is the user's access to the new plan. The caller closes the modal. */
+  onCreated: (id: number, plan: ReleasePlan, warnings: string[], access: PlanAccess) => void;
 }
 
 const SCOPE_TYPES: AdoScopeTypes = ["area", "iteration"];
@@ -42,7 +44,7 @@ async function createFromBacklog(request: AdoScopedRequest, signal: AbortSignal,
   };
   const plan: ReleasePlan = { ...planFromBacklog(backlog, connection), name };
   const saved = await createPlan({ name, projectType: connection.source, projectName: backlog.project.name, state: plan }, signal);
-  return { id: saved.id, plan, warnings: backlog.warnings };
+  return { id: saved.id, plan, warnings: backlog.warnings, access: saved.access };
 }
 
 /**
@@ -65,7 +67,7 @@ export function AdoConnectModal({ open, onClose, onCreated }: AdoConnectModalPro
       nameField={NAME_FIELD}
       onClose={onClose}
       load={createFromBacklog}
-      onLoaded={({ id, plan, warnings }) => onCreated(id, plan, warnings)}
+      onLoaded={({ id, plan, warnings, access }) => onCreated(id, plan, warnings, access)}
     />
   );
 }

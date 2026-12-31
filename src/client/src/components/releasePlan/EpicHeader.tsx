@@ -12,6 +12,8 @@ import type { BoardDragHandlers } from "./useBoardDrag";
  * On the flipped board (`flipped`) the header is a block on the left of its
  * Epic group: ▲/▼ ("Move Epic up/down") replace ◀/▶ and the drop indicator is
  * above/below (`.dropT`/`.dropB`) instead of left/right.
+ *
+ * With `readOnly` there are no move buttons and the header can't be dragged.
  */
 export function EpicHeader({
   epic,
@@ -24,6 +26,7 @@ export function EpicHeader({
   dragging = false,
   dropSide = null,
   flipped = false,
+  readOnly = false,
 }: {
   epic: Epic;
   /** Position and size on the board, in unscaled px. */
@@ -43,45 +46,51 @@ export function EpicHeader({
   dropSide?: DropSide | null;
   /** Rendered on the flipped board. */
   flipped?: boolean;
+  /** The plan can't be changed. */
+  readOnly?: boolean;
 }) {
   const drop = dropSide ? ` ${dropClass(dropSide, flipped)}` : "";
-  const className = `abs epic${flipped ? " flip" : ""}${dragging ? " dragging" : ""}${drop}`;
+  const className = `abs epic${flipped ? " flip" : ""}${readOnly ? " ro" : ""}${dragging ? " dragging" : ""}${drop}`;
   return (
     <div
       className={className}
       data-epic={String(epic.id)}
       style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
-      draggable
-      onDragStart={(event) => drag.epicDragStart(event, epic.id)}
+      draggable={!readOnly}
+      onDragStart={readOnly ? undefined : (event) => drag.epicDragStart(event, epic.id)}
       onDragOver={(event) => drag.epicDragOver(event, epic.id)}
       onDragLeave={(event) => drag.epicDragLeave(event, epic.id)}
       onDrop={(event) => drag.epicDrop(event, epic.id)}
       onDragEnd={drag.dragEnd}
     >
-      <button
-        type="button"
-        className="mv"
-        title={flipped ? "Move up" : "Move left"}
-        aria-label={flipped ? "Move Epic up" : "Move Epic left"}
-        draggable={false}
-        onClick={onMovePrev}
-      >
-        {flipped ? "▲" : "◀"}
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          className="mv"
+          title={flipped ? "Move up" : "Move left"}
+          aria-label={flipped ? "Move Epic up" : "Move Epic left"}
+          draggable={false}
+          onClick={onMovePrev}
+        >
+          {flipped ? "▲" : "◀"}
+        </button>
+      )}
       <button type="button" className="name" title="Click to see the description" onClick={onOpen}>
         <span>{epic.title}</span>
         <span className="meta">{epicMetaText(epic, label)}</span>
       </button>
-      <button
-        type="button"
-        className="mv"
-        title={flipped ? "Move down" : "Move right"}
-        aria-label={flipped ? "Move Epic down" : "Move Epic right"}
-        draggable={false}
-        onClick={onMoveNext}
-      >
-        {flipped ? "▼" : "▶"}
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          className="mv"
+          title={flipped ? "Move down" : "Move right"}
+          aria-label={flipped ? "Move Epic down" : "Move Epic right"}
+          draggable={false}
+          onClick={onMoveNext}
+        >
+          {flipped ? "▼" : "▶"}
+        </button>
+      )}
     </div>
   );
 }

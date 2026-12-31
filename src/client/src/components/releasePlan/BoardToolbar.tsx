@@ -1,13 +1,16 @@
 import type { BoardOrientation } from "../../lib/releasePlan/layout";
+import type { PlanAccess } from "../../lib/releasePlan/planTypes";
 import { sourceInfo } from "../../lib/releasePlan/selectors";
 import type { ReleasePlan } from "../../lib/releasePlan/types";
 import { zoomLabel } from "../../lib/releasePlan/zoom";
 import { useReleasePlan } from "../../releasePlanStore";
 import { FlipIcon } from "../icons/FlipIcon";
 import { SaveIcon } from "../icons/SaveIcon";
+import { ShareIcon } from "../icons/ShareIcon";
 import { SyncIcon } from "../icons/SyncIcon";
 import { CommitInput } from "./CommitInput";
 import { ModeSwitch } from "./ModeSwitch";
+import { SharedBadge } from "./SharedBadge";
 import type { SaveStatus } from "./usePlanPersistence";
 
 /** Text of the save status indicator. */
@@ -31,9 +34,15 @@ export type BoardView = "board" | "table";
  * Before them: the "Autosave" toggle (a checkbox with `role="switch"`), the save status text
  * (`data-testid="save-status"`, a polite live region) and, when autosave is
  * off or the last save failed, a "Save" button with a floppy-disk icon (disabled while status is `saved`).
+ *
+ * The owner gets a "Share" button; other users a "Shared with you" badge. With
+ * read-only access the plan name is plain text and there is no Autosave, save
+ * status, Save or Sync.
  */
 export function BoardToolbar({
   plan,
+  access,
+  onShare,
   view,
   onViewChange,
   zoom,
@@ -51,6 +60,10 @@ export function BoardToolbar({
   onSave,
 }: {
   plan: ReleasePlan;
+  /** The signed-in user's access to the plan. */
+  access: PlanAccess;
+  /** "Share" (owner only): opens the share dialog. */
+  onShare: () => void;
   view: BoardView;
   onViewChange: (view: BoardView) => void;
   zoom: number;
@@ -77,15 +90,20 @@ export function BoardToolbar({
   onSave: () => void;
 }) {
   const { dispatch } = useReleasePlan();
+  const readOnly = access === "read";
   return (
     <div className="toolbar">
       <div className="title">
-        <CommitInput
-          aria-label="Plan name"
-          value={plan.name}
-          style={{ width: `${plan.name.length + 3}ch` }}
-          onCommit={(name) => dispatch({ type: "rename", name })}
-        />
+        {readOnly ? (
+          <span className="planName">{plan.name}</span>
+        ) : (
+          <CommitInput
+            aria-label="Plan name"
+            value={plan.name}
+            style={{ width: `${plan.name.length + 3}ch` }}
+            onCommit={(name) => dispatch({ type: "rename", name })}
+          />
+        )}
         <small data-testid="source-info">{sourceInfo(plan.source)}</small>
       </div>
       <div className="tabs" role="tablist" aria-label="View">
@@ -123,37 +141,49 @@ export function BoardToolbar({
         </button>
       )}
       <div className="spacer" />
-      <div className="flex items-center gap-2 text-[12.5px]">
-        <label className="relative inline-flex items-center cursor-pointer">
-          <input
-            type="checkbox"
-            role="switch"
-            id="autosave-toggle"
-            className="sr-only peer"
-            checked={autosave}
-            aria-checked={autosave}
-            onChange={(event) => onAutosaveChange(event.target.checked)}
-          />
-          <div className="w-9 h-5 rounded-full bg-slate-300 transition-colors peer-checked:bg-[var(--cm-light-blue)] peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-[var(--cm-light-blue)]" />
-          <div className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4" />
-        </label>
-        <label htmlFor="autosave-toggle" className="cursor-pointer">
-          Autosave
-        </label>
-      </div>
-      <span data-testid="save-status" aria-live="polite" className="saveStatus">
-        {SAVE_STATUS_LABEL[saveStatus]}
-      </span>
-      {(!autosave || saveStatus === "error") && (
-        <button type="button" className="btn withIcon" onClick={onSave} disabled={saveStatus === "saved" || saveStatus === "saving"}>
-          <SaveIcon className="btnIcon" />
-          Save
+      {access === "owner" ? (
+        <button type="button" className="btn withIcon" onClick={onShare}>
+          <ShareIcon className="btnIcon" />
+          Share
         </button>
+      ) : (
+        <SharedBadge access={access} />
       )}
-      <button type="button" className="btn withIcon" onClick={onSync}>
-        <SyncIcon className="btnIcon" />
-        Sync from ADO
-      </button>
+      {!readOnly && (
+        <>
+          <div className="flex items-center gap-2 text-[12.5px]">
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input
+                type="checkbox"
+                role="switch"
+                id="autosave-toggle"
+                className="sr-only peer"
+                checked={autosave}
+                aria-checked={autosave}
+                onChange={(event) => onAutosaveChange(event.target.checked)}
+              />
+              <div className="w-9 h-5 rounded-full bg-slate-300 transition-colors peer-checked:bg-[var(--cm-light-blue)] peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-[var(--cm-light-blue)]" />
+              <div className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4" />
+            </label>
+            <label htmlFor="autosave-toggle" className="cursor-pointer">
+              Autosave
+            </label>
+          </div>
+          <span data-testid="save-status" aria-live="polite" className="saveStatus">
+            {SAVE_STATUS_LABEL[saveStatus]}
+          </span>
+          {(!autosave || saveStatus === "error") && (
+            <button type="button" className="btn withIcon" onClick={onSave} disabled={saveStatus === "saved" || saveStatus === "saving"}>
+              <SaveIcon className="btnIcon" />
+              Save
+            </button>
+          )}
+          <button type="button" className="btn withIcon" onClick={onSync}>
+            <SyncIcon className="btnIcon" />
+            Sync from ADO
+          </button>
+        </>
+      )}
       <button type="button" className="btn primary" onClick={onExportPng} disabled={exporting}>
         Export PNG
       </button>

@@ -43,6 +43,9 @@ interface OpenGapMenu {
  * a shadow while scrolled vertically) and Epic groups of Feature rows; the
  * insert/gap-menu/focus logic, the drag hook and the hint (with transposed
  * wording) are shared.
+ *
+ * On a read-only board there is no drag, selection, move button or "+" gap
+ * button, and the hint only explains how to read the board.
  */
 export function Board({
   plan,
@@ -58,7 +61,7 @@ export function Board({
   scrollRef: RefObject<HTMLDivElement>;
   onOpenItem: (item: WorkItemRef) => void;
 }) {
-  const { dispatch } = useReleasePlan();
+  const { dispatch, readOnly } = useReleasePlan();
   const { showInfo } = useToast();
   const flipped = layout.orientation === "flipped";
   const [scrolledX, setScrolledX] = useState(false);
@@ -124,19 +127,25 @@ export function Board({
   return (
     <section ref={rootRef} aria-label="Board">
       <p className="hint">
-        {flipped ? (
-          <>
-            Drag Epics to reorder them. Drag a Feature card left or right to move it to another milestone, or onto another row of the same
-            Epic to reorder it.
-          </>
+        {readOnly ? (
+          <>Click any work item to see its description.</>
         ) : (
           <>
-            Drag Epics to reorder them. Drag a Feature card up or down to move it to another milestone, or onto another column of the same
-            Epic to reorder it.
+            {flipped ? (
+              <>
+                Drag Epics to reorder them. Drag a Feature card left or right to move it to another milestone, or onto another row of the same
+                Epic to reorder it.
+              </>
+            ) : (
+              <>
+                Drag Epics to reorder them. Drag a Feature card up or down to move it to another milestone, or onto another column of the same
+                Epic to reorder it.
+              </>
+            )}{" "}
+            <b>Ctrl+click</b> (⌘+click on Mac) selects several Features of the same Epic to move them together. Click any work item to see its description. Use the <b>+</b> between milestones to insert a new one (in Sprint mode, also a
+            milestone flag).
           </>
         )}{" "}
-        <b>Ctrl+click</b> (⌘+click on Mac) selects several Features of the same Epic to move them together. Click any work item to see its description. Use the <b>+</b> between milestones to insert a new one (in Sprint mode, also a
-        milestone flag).{" "}
         <span className="okmark" aria-hidden="true">
           ✓
         </span>{" "}
@@ -174,7 +183,7 @@ export interface CanvasProps<T> {
 
 /** Standard board content: frozen milestone column + bands, Epic columns, cells and flag rows. */
 function StandardCanvas({ plan, layout, zoom, boardDrag, onOpenItem, onGapClick }: CanvasProps<BoardLayout>) {
-  const { dispatch } = useReleasePlan();
+  const { dispatch, readOnly } = useReleasePlan();
   const { selection, activeDrag, dropTarget, handlers: drag } = boardDrag;
   const featureDrag = activeDrag?.type === "feature" ? activeDrag : null;
   const milestoneCount = plan.milestones.length;
@@ -201,7 +210,7 @@ function StandardCanvas({ plan, layout, zoom, boardDrag, onOpenItem, onGapClick 
           {layout.flags.map((lf) => (
             <FlagLabel key={lf.flag.id} flag={lf.flag} rect={{ left: 0, top: lf.y + 4, width: L.LBL_W - 14, height: lf.h - 8 }} />
           ))}
-          {layout.gaps.map((gap) => (
+          {!readOnly && layout.gaps.map((gap) => (
             <GapButton
               key={gap.afterMsId}
               milestoneName={msById(plan, gap.afterMsId)?.name ?? ""}
@@ -239,6 +248,7 @@ function StandardCanvas({ plan, layout, zoom, boardDrag, onOpenItem, onGapClick 
                 onMovePrev={() => dispatch({ type: "moveEpic", from: ei, to: ei - 1 })}
                 onMoveNext={() => dispatch({ type: "moveEpic", from: ei, to: ei + 1 })}
                 onOpen={() => onOpenItem({ type: "epic", id: le.epic.id })}
+                readOnly={readOnly}
                 drag={drag}
                 dragging={activeDrag?.type === "epic" && activeDrag.id === le.epic.id}
                 dropSide={dropTarget?.kind === "epic" && dropTarget.epicId === le.epic.id ? dropTarget.side : null}
@@ -261,6 +271,7 @@ function StandardCanvas({ plan, layout, zoom, boardDrag, onOpenItem, onGapClick 
                       width={L.COL_W}
                       height={lb.h}
                       onOpenItem={onOpenItem}
+                      readOnly={readOnly}
                       drag={drag}
                       dragState={dragState}
                       over={over !== null}

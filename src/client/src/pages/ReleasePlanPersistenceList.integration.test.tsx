@@ -61,7 +61,7 @@ const summary = (id: number, name = `Plan ${id}`): PlanSummary => ({
   projectType: id % 2 ? "onprem" : "cloud",
   projectName: `Proj ${id}`,
   createdAt: "2026-10-01T10:00:00Z",
-  updatedAt: "2026-10-02T11:30:00Z",
+  updatedAt: "2026-10-02T11:30:00Z", access: "owner",
 });
 
 /** A fake server with `total` plans (ids total..1, newest first), 10 per page. */
@@ -93,7 +93,7 @@ function fakeServer(total: number, opts: { listFail?: () => Response | null; pos
         return failure;
       }
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      return json({ id: 77, ...body, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z" }, 201);
+      return json({ id: 77, ...body, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z", access: "owner" }, 201);
     }
     if (url === "/api/ado/connect") {
       return json(makeConnectResponse({ project: { id: "guid-1", name: "My Proj" }, projectUrl: CANONICAL }));

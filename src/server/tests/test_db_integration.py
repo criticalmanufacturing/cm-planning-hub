@@ -72,7 +72,7 @@ def test_lifespan_migrates_empty_schema_to_head_and_is_idempotent(db_env, caplog
         assert client.get("/api/health").status_code == 200
     assert query(url, "SELECT version_num FROM alembic_version") == [("0002",)]
     assert query(url, "SELECT count(*) FROM release_plans") == [(1,)]
-    run_sql(url, "TRUNCATE release_plans RESTART IDENTITY")
+    run_sql(url, "TRUNCATE release_plans RESTART IDENTITY CASCADE")
 
 
 def test_startup_refuses_plans_without_an_owner_until_they_are_assigned(clean_db, db_env):

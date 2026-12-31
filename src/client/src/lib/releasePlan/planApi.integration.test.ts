@@ -30,7 +30,7 @@ function installFakeServer(opts: { unavailable?: boolean } = {}) {
     }
     if (id === undefined && method === "POST") {
       if (!body.name.trim()) return json(422, { errors: ["Plan name is required."] });
-      const row: PlanDetail = { id: nextId++, name: body.name.trim(), projectType: body.projectType, projectName: body.projectName, createdAt: stamp(), updatedAt: "", state: body.state };
+      const row: PlanDetail = { id: nextId++, name: body.name.trim(), projectType: body.projectType, projectName: body.projectName, createdAt: stamp(), updatedAt: "", access: "owner", state: body.state };
       row.updatedAt = row.createdAt;
       rows.set(row.id, row);
       return json(201, row);

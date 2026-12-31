@@ -104,7 +104,7 @@ fixtures.
 | `app/core/config.py` | `Settings`, read once from the environment. |
 | `app/core/db.py`, `app/core/models.py`, `migrations/` | Async engine and sessions, ORM models, Alembic migrations. |
 | `app/core/ado/` | Project URL rules and host allowlist, Azure DevOps REST client, backlog read. |
-| `app/core/plans.py` | Release Plan storage, field checks and visibility rules. |
+| `app/core/plans.py` | What REST and MCP share about Release Plans. |
 | `app/core/auth.py`, `app/core/credentials.py` | Claim checks and user upsert; reading saved PATs. |
 | `app/api/shared/` | `require_user`, `require_csrf`, `ApiError`, the error model, body reading, the database-503 route class and per-module helpers. |
 | `app/api/features/health/` | `GET /api/health`. |
@@ -124,6 +124,7 @@ One PostgreSQL database, always named `planninghub`. The models are in
 ```text
 users 1 ──── * ado_credentials   (deleted with the user)
 users 1 ──── * release_plans     (deleted with the user)
+users * ──── * release_plans     through release_plan_shares
 ```
 
 **`users`**: a signed-in OIDC account, upserted by `sub` at every login.
@@ -157,14 +158,27 @@ users 1 ──── * release_plans     (deleted with the user)
 | `owner_id` | Owner, required; `ON DELETE CASCADE`. |
 | `created_at`, `updated_at` | The list is sorted by `updated_at`, newest first. |
 
+**`release_plan_shares`**: a user, other than the owner, with access to a plan.
+
+| Column | Notes |
+| --- | --- |
+| `plan_id`, `user_id` | Primary key together; both `ON DELETE CASCADE`. |
+| `access` | `read` or `write`, enforced by a check constraint. Only `read` can be granted for now. |
+| `created_at` | |
+
 Decisions:
 
 - **The board is one JSON document.** It is always read and written as a
   whole, and its structure belongs to the client. The REST API checks only the
   `schema` marker (`release-planner-features`), the size and characters
   PostgreSQL cannot store.
-- **Visibility.** A user sees only their own plans. A plan
-  that belongs to someone else answers like an unknown id (404).
+- **Visibility.** A user sees their own plans and the ones shared with them.
+  Any other plan answers like an unknown id (404).
+- **Access levels.** `owner` comes from `release_plans.owner_id` and is never
+  stored as a share. Only the owner shares or deletes a plan; `read` access
+  can't save it. A user who can see the plan but not do the action gets 403.
+  The list, get and create responses carry the user's level in `access`.
+  Sharing doesn't change `updated_at`.
 - **Last write wins.** There is no locking or version check.
 - **Migrations run at startup** (`DB_MIGRATE_ON_STARTUP`), waiting up to
   `DB_STARTUP_TIMEOUT_SECONDS` for the database. If it stays unreachable, the
@@ -182,9 +196,11 @@ schemas at `/docs` on the server port.
 | `GET /auth/me`, `POST /auth/logout` | Current user (401 without a session); end the session. |
 | `POST /validate` | Monte Carlo: multipart form with the parameters and the Excel file or Azure DevOps items; returns the sprint summary. |
 | `POST /simulate` | Monte Carlo: the confirmed summary and parameters; returns the forecast. |
-| `GET /plan?page=` | Visible plans, 10 per page, without the board. |
+| `GET /plan?page=` | Own and shared plans, 10 per page, without the board. |
 | `POST /plan` | Create a plan. |
 | `GET`, `PUT`, `DELETE /plan/{id}` | Read, replace (name and board) or delete a plan. |
+| `GET /plan/{id}/share/users?search=` | Owner only: up to 10 users the plan can be shared with, by name or email. |
+| `POST /plan/{id}/share` | Owner only: give users access to the plan. |
 | `POST /ado/connect` | Check an Azure DevOps project; returns its Area and Iteration trees. |
 | `POST /ado/backlog` | Epics, Features and iterations under an Area or Iteration path. |
 | `POST /ado/sprint-history` | Resolved User Stories and Bugs under up to 20 Iteration paths, for Monte Carlo. |
@@ -244,7 +260,9 @@ Decisions:
 - **Update is a full replace.** Features missing from `assignments` become
   Unplanned. An open board does not refresh, so its autosave can overwrite the
   update.
-- **No delete tool.** Deleting a plan stays a UI action.
+- **Only owned plans.** The list, get and update tools ignore shares: a plan
+  shared with the token's user isn't listed and answers as not found.
+- **No delete or share tool.** Both stay UI actions.
 - **Limits.** `MCP_ALLOWED_HOSTS` lists the accepted Host headers (DNS
   rebinding protection) and request bodies are capped at 6 MiB. Board links
   use `PUBLIC_BASE_URL`.
@@ -364,7 +382,7 @@ To add a tool, add an entry to `src/lib/tools.ts` and its routes to
 | `authStore.tsx` | Signed-in user; drives the route guard. | Session cookie (server) |
 | `settingsStore.tsx` | Saved Azure DevOps projects, without PATs. | Server |
 | `monteCarloStore.tsx` | Data source, sprint summary, sprints excluded from sampling and results. | Memory only; a reload restarts the wizard |
-| `releasePlanStore.tsx` | The open board and its id. | Server |
+| `releasePlanStore.tsx` | The open board, its id and the user's access to it. With `read` access it ignores every change. | Server |
 | `themeStore.ts` | Light or dark theme. | localStorage |
 
 - **Board saving.** `components/releasePlan/usePlanPersistence.ts` sends the

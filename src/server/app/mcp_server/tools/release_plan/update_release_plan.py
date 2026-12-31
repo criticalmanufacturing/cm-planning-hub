@@ -9,8 +9,9 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import SecretStr
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import plans
 from app.core.ado.url import SOURCES
 from app.core.config import get_settings
 from app.core.credentials import (
@@ -19,6 +20,8 @@ from app.core.credentials import (
     find_pat,
     list_credentials,
 )
+from app.core.models import ReleasePlanRow
+from app.core.plans import PlanDetailRecord, _detail, _valid_id
 from app.mcp_server.shared import deps
 from app.mcp_server.shared import saved_projects as projects
 from app.mcp_server.shared.errors import error_text, guarded
@@ -120,6 +123,38 @@ async def pat_for_stored_connection(connection: dict[str, str], stored_project_n
     return SecretStr(pat)
 
 
+async def _owned_row(session: AsyncSession, plan_id: int, owner_id: int) -> ReleasePlanRow | None:
+    """The plan row, or None when the id is unknown or `owner_id` doesn't own it."""
+    if not _valid_id(plan_id):
+        return None
+    result = await session.execute(
+        select(ReleasePlanRow).where(ReleasePlanRow.id == plan_id, ReleasePlanRow.owner_id == owner_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def _get_owned_plan(session: AsyncSession, plan_id: int, owner_id: int) -> PlanDetailRecord | None:
+    row = await _owned_row(session, plan_id, owner_id)
+    return _detail(row) if row else None
+
+
+async def _update_owned_plan(
+    session: AsyncSession, plan_id: int, name: str, state: dict[str, Any], owner_id: int
+) -> PlanDetailRecord | None:
+    """Replace name and board and set `updated_at = now()`; the project type,
+    name and owner never change. Last write wins. None when the id is unknown
+    or `owner_id` doesn't own the plan."""
+    row = await _owned_row(session, plan_id, owner_id)
+    if row is None:
+        return None
+    row.name = name.strip()
+    row.state = state
+    row.updated_at = func.now()
+    await session.commit()
+    await session.refresh(row)
+    return _detail(row)
+
+
 @guarded(log_messages=False)
 async def update_release_plan(
     planId: Any = None,
@@ -141,7 +176,7 @@ async def update_release_plan(
         raise ToolError(error_text(errors))
     decisions = parsed.decisions
     async with deps.db_session() as session:
-        stored = await plans.get_plan(session, planId, deps.current_user_id())
+        stored = await _get_owned_plan(session, planId, deps.current_user_id())
     if stored is None:
         raise _not_found(planId)
     # An invalid stored row fails here, before the saved PAT is used.
@@ -158,7 +193,7 @@ async def update_release_plan(
             f"The plan's project cannot be changed (stored: {stored.project_type} · {stored.project_name})."
         )
     async with deps.db_session() as session:
-        updated = await plans.update_plan(session, planId, final_name, board, deps.current_user_id())
+        updated = await _update_owned_plan(session, planId, final_name, board, deps.current_user_id())
     if updated is None:
         raise _not_found(planId)
     return _summary_result(updated)

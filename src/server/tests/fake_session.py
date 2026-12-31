@@ -18,6 +18,12 @@ class FakeResult:
     def scalar_one(self) -> Any:
         return self.rows[0]
 
+    def all(self) -> list[Any]:
+        return list(self.rows)
+
+    def one_or_none(self) -> Any:
+        return self.rows[0] if self.rows else None
+
     def scalars(self) -> list[Any]:
         return list(self.rows)
 

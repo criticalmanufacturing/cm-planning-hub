@@ -6,7 +6,7 @@ const json = (body: unknown, status = 200): Response =>
 
 /** A `PlanDetail` as the server returns it. */
 export function planDetail(id: number, state: unknown, name = "Plan") {
-  return { id, name, projectType: "cloud", projectName: "Proj", createdAt: "2026-11-01T08:00:00Z", updatedAt: "2026-11-03T10:15:00Z", state };
+  return { id, name, projectType: "cloud", projectName: "Proj", createdAt: "2026-11-01T08:00:00Z", updatedAt: "2026-11-03T10:15:00Z", access: "owner", state };
 }
 
 /**

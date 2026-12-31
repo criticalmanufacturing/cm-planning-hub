@@ -23,7 +23,7 @@ function Harness({ initial }: { initial: ReleasePlan }) {
   return <p data-testid="status">{hook.status}</p>;
 }
 
-const detail = (): PlanDetail => ({ id: 7, name: "x", projectType: "cloud", projectName: "P", createdAt: "", updatedAt: "", state: {} });
+const detail = (): PlanDetail => ({ id: 7, name: "x", projectType: "cloud", projectName: "P", createdAt: "", updatedAt: "", access: "owner", state: {} });
 
 /** A PUT whose response the test resolves or rejects by hand. */
 function deferred() {

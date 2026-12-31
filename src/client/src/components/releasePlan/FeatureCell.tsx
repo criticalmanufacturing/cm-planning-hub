@@ -19,6 +19,8 @@ export type CellDragState = "valid" | "invalid" | null;
  * On the flipped board (`flipped`) the cell is a (feature row × milestone
  * column) cell: horizontal padding, and the reorder indicator is above/below
  * (`.dropT`/`.dropB`).
+ *
+ * With `readOnly` a click on the card only opens its details (no selection).
  */
 export const FeatureCell = memo(function FeatureCell({
   epic,
@@ -29,6 +31,7 @@ export const FeatureCell = memo(function FeatureCell({
   width,
   height,
   flipped = false,
+  readOnly = false,
   onOpenItem,
   drag,
   dragState = null,
@@ -47,6 +50,8 @@ export const FeatureCell = memo(function FeatureCell({
   height: number;
   /** Rendered on the flipped board. */
   flipped?: boolean;
+  /** The plan can't be changed. */
+  readOnly?: boolean;
   /** Opens the details modal; passed instead of a per-cell closure so `memo` holds. */
   onOpenItem: (item: WorkItemRef) => void;
   /** Board drag handlers from `useBoardDrag` (stable identity). */
@@ -79,7 +84,8 @@ export const FeatureCell = memo(function FeatureCell({
         <FeatureCard
           feature={feature}
           onOpen={open}
-          onClick={(event) => drag.cardClick(event, epic.id, feature.id, open)}
+          onClick={readOnly ? open : (event) => drag.cardClick(event, epic.id, feature.id, open)}
+          readOnly={readOnly}
           onDragStart={(event) => drag.cardDragStart(event, epic, feature.id)}
           onDragEnd={drag.dragEnd}
           selected={selected}

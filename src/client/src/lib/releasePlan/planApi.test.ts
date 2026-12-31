@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../monteCarlo/api";
 import { makePlan } from "../../test/releasePlanFixtures";
-import { createPlan, deletePlan, getPlan, listPlans, updatePlan } from "./planApi";
+import { createPlan, deletePlan, getPlan, listPlans, searchShareUsers, sharePlan, updatePlan } from "./planApi";
 import type { PlanDetail, PlanSummary } from "./planTypes";
 
 const json = (body: unknown, status = 200) =>
@@ -14,6 +14,7 @@ const SUMMARY: PlanSummary = {
   projectName: "Proj",
   createdAt: "2026-11-03T10:15:00.123456Z",
   updatedAt: "2026-11-03T11:02:41.000001Z",
+  access: "owner",
 };
 
 function stubFetch(response: Response) {
@@ -113,5 +114,29 @@ describe("planApi", () => {
       const error = await call().catch((exc: unknown) => exc);
       expect(error).toBe(abort);
     }
+  });
+});
+
+describe("planApi sharing", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("searchShareUsers GETs the encoded search text", async () => {
+    const body = { items: [{ id: 7, name: "Ana Silva", email: "ana@example.com" }] };
+    const fetchMock = stubFetch(json(body));
+    const controller = new AbortController();
+    await expect(searchShareUsers(12, "a&b %_", controller.signal)).resolves.toEqual(body);
+    const [url, init] = lastCall(fetchMock);
+    expect(url).toBe("/api/plan/12/share/users?search=a%26b%20%25_");
+    expect(init).toMatchObject({ method: "GET", signal: controller.signal });
+  });
+
+  it("sharePlan POSTs the user ids and level", async () => {
+    const body = { items: [{ userId: 7, name: "Ana Silva", email: "ana@example.com", access: "read" }] };
+    const fetchMock = stubFetch(json(body));
+    await expect(sharePlan(12, { userIds: [7, 9], access: "read" })).resolves.toEqual(body);
+    const [url, init] = lastCall(fetchMock);
+    expect(url).toBe("/api/plan/12/share");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ userIds: [7, 9], access: "read" });
   });
 });

@@ -394,7 +394,7 @@
     "/api/plan": {
       "get": {
         "summary": "List Plans",
-        "description": "One page of the user's own plans, most recently updated first.",
+        "description": "One page of the user's own and shared plans, most recently updated first.",
         "operationId": "list_plans_api_plan_get",
         "parameters": [
           {
@@ -543,6 +543,7 @@
     "/api/plan/{plan_id}": {
       "get": {
         "summary": "Get Plan",
+        "description": "The plan and its board, for its owner and the users it is shared with.",
         "operationId": "get_plan_api_plan__plan_id__get",
         "parameters": [
           {
@@ -600,7 +601,7 @@
       },
       "put": {
         "summary": "Update Plan",
-        "description": "JSON `{name, state}`; extra keys are ignored. Last write wins. 404 for a\nplan owned by someone else.",
+        "description": "JSON `{name, state}`; extra keys are ignored. Last write wins. Needs\nownership or write access: 403 with read access, 404 with none.",
         "operationId": "update_plan_api_plan__plan_id__put",
         "parameters": [
           {
@@ -619,10 +620,20 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PlanDetail"
+                  "$ref": "#/components/schemas/PlanUpdateResponse"
                 }
               }
             }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -685,6 +696,7 @@
       },
       "delete": {
         "summary": "Delete Plan",
+        "description": "Only the owner may delete the plan.",
         "operationId": "delete_plan_api_plan__plan_id__delete",
         "parameters": [
           {
@@ -700,6 +712,182 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/plan/{plan_id}/share/users": {
+      "get": {
+        "summary": "Search Share Users",
+        "description": "Users the plan can be shared with, for its owner. `search` is optional\nhere so that a missing one gets the same message as a short one.",
+        "operationId": "search_share_users_api_plan__plan_id__share_users_get",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareCandidatesResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/plan/{plan_id}/share": {
+      "post": {
+        "summary": "Share Plan",
+        "description": "JSON `{userIds, access}`; only the owner may share. All the users are\nadded, or none when anything is wrong.",
+        "operationId": "share_plan_api_plan__plan_id__share_post",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharePlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharePlanResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -1465,6 +1653,15 @@
             "format": "date-time",
             "title": "Updatedat"
           },
+          "access": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "write",
+              "read"
+            ],
+            "title": "Access"
+          },
           "state": {
             "additionalProperties": true,
             "type": "object",
@@ -1479,6 +1676,7 @@
           "projectName",
           "createdAt",
           "updatedAt",
+          "access",
           "state"
         ],
         "title": "PlanDetail"
@@ -1545,6 +1743,15 @@
             "type": "string",
             "format": "date-time",
             "title": "Updatedat"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "write",
+              "read"
+            ],
+            "title": "Access"
           }
         },
         "type": "object",
@@ -1554,10 +1761,62 @@
           "projectType",
           "projectName",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "access"
         ],
         "title": "PlanSummary",
         "description": "A stored Release Plan without its board (list item)."
+      },
+      "PlanUpdateResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "projectType": {
+            "type": "string",
+            "enum": [
+              "onprem",
+              "cloud"
+            ],
+            "title": "Projecttype"
+          },
+          "projectName": {
+            "type": "string",
+            "title": "Projectname"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "projectType",
+          "projectName",
+          "createdAt",
+          "updatedAt",
+          "state"
+        ],
+        "title": "PlanUpdateResponse",
+        "description": "The saved plan with its board."
       },
       "ResultRow": {
         "properties": {
@@ -1598,6 +1857,121 @@
           "completion_date"
         ],
         "title": "ResultRow"
+      },
+      "ShareAccess": {
+        "type": "string",
+        "enum": [
+          "read",
+          "write"
+        ],
+        "title": "ShareAccess",
+        "description": "The level a plan is shared with. Ownership is not a level: it comes\nfrom `release_plans.owner_id`."
+      },
+      "ShareCandidate": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "title": "ShareCandidate"
+      },
+      "ShareCandidatesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ShareCandidate"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ShareCandidatesResponse"
+      },
+      "SharePlanRequest": {
+        "properties": {
+          "userIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Userids"
+          },
+          "access": {
+            "type": "string",
+            "const": "read",
+            "title": "Access"
+          }
+        },
+        "type": "object",
+        "required": [
+          "userIds",
+          "access"
+        ],
+        "title": "SharePlanRequest",
+        "description": "`POST /api/plan/{id}/share` body: at least one user id, and the access\nlevel to give."
+      },
+      "SharePlanResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SharedUser"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SharePlanResponse"
+      },
+      "SharedUser": {
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "title": "Userid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "access": {
+            "$ref": "#/components/schemas/ShareAccess"
+          }
+        },
+        "type": "object",
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "access"
+        ],
+        "title": "SharedUser"
       },
       "SimulateRequest": {
         "properties": {

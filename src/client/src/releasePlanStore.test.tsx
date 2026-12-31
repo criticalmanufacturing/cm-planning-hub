@@ -71,7 +71,7 @@ describe("ReleasePlanProvider", () => {
         <Probe />
       </ReleasePlanProvider>,
     );
-    act(() => current().loadPlan(12, samplePlan({ name: "Saved" })));
+    act(() => current().loadPlan(12, samplePlan({ name: "Saved" }), "owner"));
     expect(screen.getByTestId("name")).toHaveTextContent("Saved");
     expect(current().planId).toBe(12);
     act(() => current().clearPlan());
@@ -112,5 +112,44 @@ describe("ReleasePlanProvider", () => {
       </ReleasePlanProvider>,
     );
     expect(screen.getByTestId("name")).toHaveTextContent("none");
+  });
+});
+
+describe("ReleasePlanProvider access", () => {
+  const renderStore = () =>
+    render(
+      <ReleasePlanProvider>
+        <Probe />
+      </ReleasePlanProvider>,
+    );
+
+  it("exposes the access given to loadPlan and forgets it on clearPlan", () => {
+    renderStore();
+    expect(current().access).toBeNull();
+    expect(current().readOnly).toBe(false);
+    act(() => current().loadPlan(1, samplePlan(), "write"));
+    expect(current().access).toBe("write");
+    expect(current().readOnly).toBe(false);
+    act(() => current().loadPlan(2, samplePlan(), "read"));
+    expect(current().access).toBe("read");
+    expect(current().readOnly).toBe(true);
+    act(() => current().clearPlan());
+    expect(current().access).toBeNull();
+    expect(current().readOnly).toBe(false);
+  });
+
+  it("ignores every change to a read-only plan, but still loads and clears it", () => {
+    renderStore();
+    const plan = samplePlan();
+    act(() => current().loadPlan(1, plan, "read"));
+    act(() => {
+      current().dispatch({ type: "rename", name: "Changed" });
+      current().dispatch({ type: "deleteMilestone", id: plan.milestones[0].id });
+      current().dispatch({ type: "replace", plan: null });
+    });
+    expect(current().plan).toBe(plan);
+    act(() => current().loadPlan(2, samplePlan({ name: "Mine" }), "owner"));
+    act(() => current().dispatch({ type: "rename", name: "Changed" }));
+    expect(screen.getByTestId("name")).toHaveTextContent("Changed");
   });
 });

@@ -25,7 +25,7 @@ async def create_plan(
     created = await plans.create_plan(
         session, payload.name, payload.project_type, payload.project_name, payload.state, user_id
     )
-    detail = PlanDetail.model_validate(created, from_attributes=True)
+    detail = PlanDetail.model_validate({**vars(created), "access": "owner"})
     return JSONResponse(status_code=201, content=detail.model_dump(mode="json", by_alias=True))
 
 

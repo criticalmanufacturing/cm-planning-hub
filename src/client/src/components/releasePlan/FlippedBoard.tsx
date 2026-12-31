@@ -33,7 +33,7 @@ function flagLabelRect(ff: FlippedFlag, headH: number): BoxRect {
  * board.
  */
 export function FlippedCanvas({ plan, layout, zoom, boardDrag, onOpenItem, onGapClick }: CanvasProps<FlippedLayout>) {
-  const { dispatch } = useReleasePlan();
+  const { dispatch, readOnly } = useReleasePlan();
   const { selection, activeDrag, dropTarget, handlers: drag } = boardDrag;
   const featureDrag = activeDrag?.type === "feature" ? activeDrag : null;
   const milestoneCount = plan.milestones.length;
@@ -58,7 +58,7 @@ export function FlippedCanvas({ plan, layout, zoom, boardDrag, onOpenItem, onGap
           {layout.flags.map((ff) => (
             <FlagLabel key={ff.flag.id} flag={ff.flag} rect={flagLabelRect(ff, headH)} flipped />
           ))}
-          {layout.gaps.map((gap) => (
+          {!readOnly && layout.gaps.map((gap) => (
             <GapButton
               key={gap.afterMsId}
               milestoneName={msById(plan, gap.afterMsId)?.name ?? ""}
@@ -93,6 +93,7 @@ export function FlippedCanvas({ plan, layout, zoom, boardDrag, onOpenItem, onGap
                 onMovePrev={() => dispatch({ type: "moveEpic", from: ei, to: ei - 1 })}
                 onMoveNext={() => dispatch({ type: "moveEpic", from: ei, to: ei + 1 })}
                 onOpen={() => onOpenItem({ type: "epic", id: fe.epic.id })}
+                readOnly={readOnly}
                 drag={drag}
                 dragging={activeDrag?.type === "epic" && activeDrag.id === fe.epic.id}
                 dropSide={dropTarget?.kind === "epic" && dropTarget.epicId === fe.epic.id ? dropTarget.side : null}
@@ -117,6 +118,7 @@ export function FlippedCanvas({ plan, layout, zoom, boardDrag, onOpenItem, onGap
                       height={L.CARD_H}
                       flipped
                       onOpenItem={onOpenItem}
+                      readOnly={readOnly}
                       drag={drag}
                       dragState={dragState}
                       over={over !== null}

@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models import ReleasePlanRow
@@ -127,41 +126,6 @@ def _detail(row: ReleasePlanRow) -> PlanDetailRecord:
     return PlanDetailRecord(**vars(_summary(row)), state=row.state)
 
 
-async def list_plans(
-    session: AsyncSession, page: int, owner_id: int
-) -> tuple[list[PlanRecord], int]:
-    """One page of the plans visible to `owner_id` (most recently updated
-    first) and their total count."""
-    total = await session.scalar(
-        select(func.count()).select_from(ReleasePlanRow).where(ReleasePlanRow.owner_id == owner_id)
-    ) or 0
-    result = await session.execute(
-        select(ReleasePlanRow)
-        .where(ReleasePlanRow.owner_id == owner_id)
-        .order_by(ReleasePlanRow.updated_at.desc(), ReleasePlanRow.id.desc())
-        .limit(PLAN_PAGE_SIZE)
-        .offset((page - 1) * PLAN_PAGE_SIZE)
-    )
-    return [_summary(row) for row in result.scalars()], total
-
-
-async def _visible_row(session: AsyncSession, plan_id: int, owner_id: int) -> ReleasePlanRow | None:
-    """The plan row when it exists and is visible to `owner_id`, else None
-    (unknown and not-visible are indistinguishable to the caller)."""
-    if not _valid_id(plan_id):
-        return None
-    result = await session.execute(
-        select(ReleasePlanRow).where(ReleasePlanRow.id == plan_id, ReleasePlanRow.owner_id == owner_id)
-    )
-    return result.scalar_one_or_none()
-
-
-async def get_plan(session: AsyncSession, plan_id: int, owner_id: int) -> PlanDetailRecord | None:
-    """The plan, or None when the id is unknown or not visible to `owner_id`."""
-    row = await _visible_row(session, plan_id, owner_id)
-    return _detail(row) if row else None
-
-
 async def create_plan(
     session: AsyncSession,
     name: str,
@@ -180,23 +144,6 @@ async def create_plan(
         owner_id=owner_id,
     )
     session.add(row)
-    await session.commit()
-    await session.refresh(row)
-    return _detail(row)
-
-
-async def update_plan(
-    session: AsyncSession, plan_id: int, name: str, state: dict[str, Any], owner_id: int
-) -> PlanDetailRecord | None:
-    """Replace name and board and set `updated_at = now()`; the project type,
-    name and owner never change. Last write wins. None when the id is unknown
-    or not visible to `owner_id`."""
-    row = await _visible_row(session, plan_id, owner_id)
-    if row is None:
-        return None
-    row.name = name.strip()
-    row.state = state
-    row.updated_at = func.now()
     await session.commit()
     await session.refresh(row)
     return _detail(row)

@@ -95,10 +95,11 @@ from app.core.plans import (  # noqa: E402
     NAME_INVALID_CHARS,
     PROJECT_NAME_INVALID_CHARS,
     STATE_INVALID_CHARS,
-    get_plan,
-    update_plan,
 )
 from app.api.features.release_plan.delete_plan import _delete_plan as delete_plan  # noqa: E402
+from app.api.shared.release_plan.access import plan_access  # noqa: E402
+from app.mcp_server.tools.release_plan.get_release_plan import _get_owned_plan  # noqa: E402
+from app.mcp_server.tools.release_plan.update_release_plan import _update_owned_plan  # noqa: E402
 
 
 def test_nul_in_names_is_rejected():
@@ -141,8 +142,9 @@ def test_out_of_range_ids_are_unknown_without_a_query(plan_id):
     import asyncio
 
     async def main():
-        assert await get_plan(None, plan_id, 1) is None
-        assert await update_plan(None, plan_id, "n", STATE, 1) is None
+        assert await plan_access(None, plan_id, 1) is None
+        assert await _get_owned_plan(None, plan_id, 1) is None
+        assert await _update_owned_plan(None, plan_id, "n", STATE, 1) is None
         assert await delete_plan(None, plan_id, 1) is False
 
     asyncio.run(main())

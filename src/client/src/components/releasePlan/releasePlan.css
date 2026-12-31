@@ -37,6 +37,8 @@
 .rp .toolbar .title input { border: 0; font-size: 17px; font-weight: 600; padding: 2px 4px; border-radius: 4px; background: transparent; color: var(--ink); max-width: 40vw; text-overflow: ellipsis; }
 .rp .toolbar .title input:hover, .rp .toolbar .title input:focus { background: var(--hover); outline: none; }
 .rp .toolbar .title small { color: var(--muted); padding-left: 4px; font-size: 12px; }
+.rp .toolbar .title .planName { font-size: 17px; font-weight: 600; padding: 2px 4px; max-width: 40vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rp .readOnlyNotice { margin: 0 0 12px; padding: 8px 12px; background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: 6px; color: var(--ink); }
 .rp .tabs { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .rp .tabs button { border: 0; background: transparent; color: var(--ink); padding: 6px 14px; cursor: pointer; }
 .rp .tabs button:hover { background: var(--hover); }
@@ -44,6 +46,8 @@
 .rp .modes { align-items: stretch; }
 .rp .modes .lbl { display: flex; align-items: center; padding: 0 8px 0 10px; font-size: 12px; color: var(--muted); border-right: 1px solid var(--line); }
 .rp .modes button { display: flex; align-items: center; gap: 6px; }
+.rp .modes button:disabled { cursor: not-allowed; }
+.rp .modes button:disabled[aria-checked=false] { opacity: .45; background: transparent; }
 .rp .btn { border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 6px 11px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
 .rp .btn:hover { background: var(--hover); }
 .rp .btn:disabled { opacity: .45; cursor: not-allowed; background: transparent; }
@@ -120,6 +124,7 @@
 .rp .mslabel .ctl button:hover { background: var(--hover); }
 .rp .mslabel .ctl button:disabled { opacity: .35; cursor: default; }
 .rp .mslabel .ctl button.del:hover { color: #fff; background: var(--red); border-color: var(--red); }
+.rp .mslabel .msName { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: none; }
 .rp .mslabel .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
 
 .rp .epicbg { border-radius: 8px; background: var(--epicbg); border: 1px dashed var(--line); }
@@ -132,6 +137,7 @@
 .rp .epic .mv { border: 0; background: rgba(255,255,255,.35); color: var(--epic-ink); border-radius: 4px; width: 22px; height: 22px; cursor: pointer; padding: 0; font-size: 11px; flex: none; }
 .rp .epic .mv:hover { background: rgba(255,255,255,.65); }
 .rp .epic.dragging { opacity: .4; }
+.rp .epic.ro, .rp .epic.ro:active { cursor: default; }
 .rp .epic.dropL { box-shadow: -5px 0 0 var(--sky); }
 .rp .epic.dropR { box-shadow: 5px 0 0 var(--sky); }
 
@@ -149,6 +155,7 @@
 .rp .feature { background: var(--feature); color: var(--feature-ink); cursor: grab; user-select: none; }
 .rp .feature .t { font-weight: 600; -webkit-line-clamp: 2; }
 .rp .fcard { position: relative; flex: none; }
+.rp .feature.ro { cursor: pointer; }
 .rp .fcard.dragging { opacity: .35; }
 .rp .fcard.selected { outline: 3px solid var(--drop-gold); outline-offset: 1px; }
 .rp .fcard .chk { display: none; position: absolute; right: 5px; bottom: 4px; font-weight: 700; font-size: 12px; color: #3a2a05; background: var(--gold); border-radius: 50%; width: 16px; height: 16px; line-height: 16px; text-align: center; }
@@ -159,6 +166,7 @@
 .rp .flagtag { position: absolute; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 4px; background: var(--gold); color: #3a2a05; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; box-shadow: var(--shadow); }
 .rp .flaglbl { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 8px; background: var(--gold); color: #3a2a05; border-radius: 0 6px 6px 0; font-size: 12px; box-shadow: var(--shadow); }
 .rp .flaglbl svg { flex: none; }
+.rp .flaglbl .flagName { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rp .flaglbl input[type=text] { flex: 1; min-width: 0; border: 1px solid transparent; border-radius: 3px; background: transparent; font-weight: 700; padding: 1px 3px; color: #3a2a05; }
 .rp .flaglbl input[type=text]:hover, .rp .flaglbl input[type=text]:focus { background: rgba(255,255,255,.55); border-color: rgba(0,0,0,.2); outline: none; }
 .rp .flaglbl input[type=date] { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }

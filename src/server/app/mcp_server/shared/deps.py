@@ -55,8 +55,8 @@ def token_verifier(settings: Settings) -> Any:
 
 
 def current_user_id() -> int:
-    """The authenticated user's id (set by `McpAuthMiddleware`). Tools pass it
-    as `owner_id` to `app.core.plans`.
+    """The authenticated user's id (set by `McpAuthMiddleware`). Tools only
+    reach the plans this user owns.
 
     Raises:
         RuntimeError: no user is bound, which can only be a programming error.

@@ -47,7 +47,7 @@ function fakeServer(initial: Record<number, Stored> = {}, opts: { putFail?: () =
   let nextId = 100;
   const detail = (id: number) => {
     const p = plans.get(id)!;
-    return { id, name: p.name, projectType: "cloud", projectName: "Proj", createdAt: "2026-11-01T08:00:00Z", updatedAt: "2026-11-03T10:15:00Z", state: p.state };
+    return { id, name: p.name, projectType: "cloud", projectName: "Proj", createdAt: "2026-11-01T08:00:00Z", updatedAt: "2026-11-03T10:15:00Z", access: "owner", state: p.state };
   };
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);

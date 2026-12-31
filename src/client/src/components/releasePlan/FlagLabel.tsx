@@ -14,9 +14,11 @@ import { FlagIcon } from "./FlagIcon";
  * `rect` is the unrotated box. On the flipped board (`flipped`) the same label
  * is rotated -90° around its center (`.flaglbl.flip`) so it fits the narrow
  * flag column of the header row.
+ *
+ * On a read-only board it only shows the name and date.
  */
 export function FlagLabel({ flag, rect, flipped = false }: { flag: Flag; rect: BoxRect; flipped?: boolean }) {
-  const { dispatch } = useReleasePlan();
+  const { dispatch, readOnly } = useReleasePlan();
   const dateRef = useRef<HTMLInputElement>(null);
   const [revealed, setRevealed] = useState(false);
 
@@ -51,35 +53,46 @@ export function FlagLabel({ flag, rect, flipped = false }: { flag: Flag; rect: B
       <span>
         <FlagIcon />
       </span>
-      <CommitInput
-        aria-label="Flag name"
-        title="Milestone flag name"
-        data-focus={`fl:${flag.id}`}
-        value={flag.name}
-        onCommit={(name) => dispatch({ type: "renameFlag", id: flag.id, name })}
-      />
-      <button
-        type="button"
-        className="cal"
-        title={`Set flag date${flag.date ? ` (${fmtDate(flag.date)})` : ""}`}
-        aria-label="Set flag date"
-        onClick={openPicker}
-      >
-        📅
-      </button>
-      <input
-        ref={dateRef}
-        type="date"
-        aria-label="Flag date"
-        className={revealed ? "revealed" : undefined}
-        tabIndex={revealed ? 0 : -1}
-        value={flag.date}
-        onChange={(event) => dispatch({ type: "setFlagDate", id: flag.id, date: event.target.value })}
-        onBlur={() => setRevealed(false)}
-      />
-      <button type="button" title="Remove flag" aria-label="Remove flag" onClick={() => dispatch({ type: "removeFlag", id: flag.id })}>
-        ✕
-      </button>
+      {readOnly ? (
+        <>
+          <span className="flagName" title={flag.name}>
+            {flag.name}
+          </span>
+          {flag.date && <span>{fmtDate(flag.date)}</span>}
+        </>
+      ) : (
+        <>
+          <CommitInput
+            aria-label="Flag name"
+            title="Milestone flag name"
+            data-focus={`fl:${flag.id}`}
+            value={flag.name}
+            onCommit={(name) => dispatch({ type: "renameFlag", id: flag.id, name })}
+          />
+          <button
+            type="button"
+            className="cal"
+            title={`Set flag date${flag.date ? ` (${fmtDate(flag.date)})` : ""}`}
+            aria-label="Set flag date"
+            onClick={openPicker}
+          >
+            📅
+          </button>
+          <input
+            ref={dateRef}
+            type="date"
+            aria-label="Flag date"
+            className={revealed ? "revealed" : undefined}
+            tabIndex={revealed ? 0 : -1}
+            value={flag.date}
+            onChange={(event) => dispatch({ type: "setFlagDate", id: flag.id, date: event.target.value })}
+            onBlur={() => setRevealed(false)}
+          />
+          <button type="button" title="Remove flag" aria-label="Remove flag" onClick={() => dispatch({ type: "removeFlag", id: flag.id })}>
+            ✕
+          </button>
+        </>
+      )}
     </div>
   );
 }

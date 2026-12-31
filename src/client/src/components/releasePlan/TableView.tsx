@@ -13,14 +13,20 @@ function matchesQuery(item: { title: string; id: Epic["id"] }, q: string): boole
   return !q || item.title.toLowerCase().includes(q) || String(item.id).includes(q);
 }
 
+/** A Feature's milestone (name and date), or "Unplanned". */
+function FeatureMilestone({ plan, msId }: { plan: ReleasePlan; msId: string | null }) {
+  const ms = msById(plan, msId);
+  return <MilestoneChip milestone={ms} label={ms?.date ? `${ms.name} (${fmtDate(ms.date)})` : undefined} />;
+}
+
 /**
  * Table view: filters (search on Epic or Feature title/ID, Epic, milestone),
  * Epic rows (shown when at least one Feature matches) and Feature rows with a
  * milestone select that reassigns the Feature. The flag column only shows when
- * the plan has flags.
+ * the plan has flags. On a read-only board the milestone is shown as text.
  */
 export function TableView({ plan, onOpenItem }: { plan: ReleasePlan; onOpenItem: (item: WorkItemRef) => void }) {
-  const { dispatch } = useReleasePlan();
+  const { dispatch, readOnly } = useReleasePlan();
   const [text, setText] = useState("");
   const [epicFilter, setEpicFilter] = useState("");
   const [msFilter, setMsFilter] = useState("");
@@ -117,18 +123,22 @@ export function TableView({ plan, onOpenItem }: { plan: ReleasePlan; onOpenItem:
                       <SizeBadge size={f.size} />
                     </td>
                     <td>
-                      <select
-                        aria-label={`Milestone for ${f.title}`}
-                        value={msById(plan, f.milestoneId) ? (f.milestoneId ?? "") : ""}
-                        onChange={(e) => dispatch({ type: "setFeatureMilestone", featureId: f.id, milestoneId: e.target.value || null })}
-                      >
-                        <option value="">Unplanned</option>
-                        {plan.milestones.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name + (m.date ? ` (${fmtDate(m.date)})` : "")}
-                          </option>
-                        ))}
-                      </select>
+                      {readOnly ? (
+                        <FeatureMilestone plan={plan} msId={f.milestoneId} />
+                      ) : (
+                        <select
+                          aria-label={`Milestone for ${f.title}`}
+                          value={msById(plan, f.milestoneId) ? (f.milestoneId ?? "") : ""}
+                          onChange={(e) => dispatch({ type: "setFeatureMilestone", featureId: f.id, milestoneId: e.target.value || null })}
+                        >
+                          <option value="">Unplanned</option>
+                          {plan.milestones.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name + (m.date ? ` (${fmtDate(m.date)})` : "")}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </td>
                     {flagCell(f.milestoneId)}
                   </tr>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { fmtDate } from "../../lib/releasePlan/selectors";
 import type { Band, Feature } from "../../lib/releasePlan/types";
 import { useReleasePlan } from "../../releasePlanStore";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -15,6 +16,9 @@ import { SizeChips } from "./SizeChips";
  * On the flipped board (`flipped`) the label is a column header in the frozen
  * header row and the move buttons are ◀/▶ ("Move milestone left/right", same
  * `moveMilestone` actions and disabled rules).
+ *
+ * On a read-only board the name and date are plain text and there are no
+ * controls.
  */
 export function MilestoneLabel({
   band,
@@ -36,7 +40,7 @@ export function MilestoneLabel({
   /** Rendered in the flipped board's header row. */
   flipped?: boolean;
 }) {
-  const { dispatch } = useReleasePlan();
+  const { dispatch, readOnly } = useReleasePlan();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const style = { left: rect.left, top: rect.top, width: rect.width, height: rect.height, background };
   const className = `abs mslabel${flipped ? " flip" : ""}`;
@@ -52,6 +56,21 @@ export function MilestoneLabel({
   }
 
   const ms = band.milestone;
+  if (readOnly) {
+    return (
+      <div className={className} style={style} role="group" aria-label={`Milestone ${ms.name}`}>
+        <b className="msName" title={ms.name}>
+          {ms.name}
+        </b>
+        <div>
+          <span className="dot" style={{ background: ms.color }} />
+          <span className="stats">{fmtDate(ms.date) || "No date"}</span>
+        </div>
+        <div className="stats">{`${features.length} Features`}</div>
+        <SizeChips features={features} />
+      </div>
+    );
+  }
   return (
     <div className={className} style={style} role="group" aria-label={`Milestone ${ms.name}`}>
       <CommitInput

@@ -5,6 +5,7 @@ import { AdoConnectModal } from "../components/releasePlan/AdoConnectModal";
 import { PlanList } from "../components/releasePlan/PlanList";
 import { ReleasePlanLayout } from "../components/releasePlan/ReleasePlanLayout";
 import { useToast } from "../components/Toast";
+import type { PlanAccess } from "../lib/releasePlan/planTypes";
 import type { ReleasePlan } from "../lib/releasePlan/types";
 import { useReleasePlan } from "../releasePlanStore";
 
@@ -25,8 +26,8 @@ export function ReleasePlanHomePage() {
   const closeAdo = useCallback(() => setAdoOpen(false), []);
 
   const onCreated = useCallback(
-    (id: number, plan: ReleasePlan, warnings: readonly string[]) => {
-      loadPlan(id, plan);
+    (id: number, plan: ReleasePlan, warnings: readonly string[], access: PlanAccess) => {
+      loadPlan(id, plan, access);
       setAdoOpen(false);
       navigate(`/release-plan/${id}`);
       showInfo(`Plan created: ${plan.name}`);

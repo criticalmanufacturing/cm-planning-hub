@@ -275,7 +275,9 @@ def test_create_get_list_update_and_ui_style_put_round_trip(stack):
     assert detail["state"]["epics"][0]["description"].endswith("…")  # truncated at 40 characters
     assert PAT not in rest.text
     via_mcp = stack.ok("get_release_plan", {"planId": plan_id})
-    assert {k: v for k, v in via_mcp.items() if k != "boardUrl"} == detail
+    # The REST answer also says the signed-in user's access, which the tools leave out.
+    assert detail["access"] == "owner"
+    assert {k: v for k, v in via_mcp.items() if k != "boardUrl"} == {k: v for k, v in detail.items() if k != "access"}
     listed = stack.ok("list_release_plans", {})
     assert listed["total"] == 1 and listed["page"] == 1 and listed["pageSize"] == 10
     assert listed["items"][0]["id"] == plan_id and "state" not in listed["items"][0]

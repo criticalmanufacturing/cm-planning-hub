@@ -152,7 +152,7 @@ function work with a plain `int`.
   and rendering the Helm chart.
 
 ## Phase 2: Share a plan as Read only
-Status: Not started
+Status: Complete
 Covers: R3, R5, R6, R9
 
 The modal has only the Share tab content (no tab bar) and always shares as Read
@@ -166,11 +166,19 @@ only. Phase 3 adds the second tab and Phase 4 the level toggles.
 | New | `POST /api/plan/{id}/share` | Give users access to the plan |
 | Modified | `GET /api/plan` | Includes shared plans; each item gains `access` |
 | Modified | `GET /api/plan/{id}` | Also answers for shared plans; gains `access` |
-| Modified | `POST /api/plan`, `PUT /api/plan/{id}` | Response gains `access`; PUT can answer 403 |
+| Modified | `POST /api/plan` | Response gains `access`, always `owner` |
+| Modified | `PUT /api/plan/{id}` | Also saves for users with `write` access; can answer 403. Same response as today |
 | Modified | `DELETE /api/plan/{id}` | Can answer 403 |
 
 `access` is `"owner" | "write" | "read"`: the signed-in user's access to that
 plan. `write` is part of the type from the start but isn't granted until Phase 4.
+It is only ever returned, never read from a request.
+
+- `POST` returns it because the client opens the new board from the store,
+  without a `GET`.
+- `PUT` doesn't, because the client ignores that response and keeps the access it
+  already has. The server reads the user's access from the database on every
+  `PUT`: `owner` and `write` save, `read` answers 403 and no access answers 404.
 
 **`GET /api/plan/{id}/share/users?search=an`**, 200, at most 10, ordered by name
 and then email:
@@ -195,9 +203,11 @@ and then email:
 - Repeated ids count once. All users are added or none.
 - A user who already has access (for example, shared from another tab) gets the
   new level.
-- 422, every problem reported together: `Choose at least one user.` (missing, not
-  a list, empty or with a non-integer), `You can't share a plan with yourself.`,
-  `Unknown user: 12.` (one per id) and `Access must be read.`.
+- 422 for an invalid body, checked by the request model, one message per field:
+  `Invalid request: body.userIds: ...` (missing, not a list, empty or with a
+  non-integer) and `Invalid request: body.access: Input should be 'read'`.
+- 422 for a valid body, every problem reported together: `You can't share a plan
+  with yourself.` and `Unknown user: 12.` (one per id).
 
 **Errors of every plan route with an id:**
 
@@ -207,77 +217,93 @@ and then email:
 | 403 | Share routes and DELETE, user isn't the owner | `Only the owner can do this.` |
 | 403 | PUT with read access | `You have read-only access to this release plan.` |
 
-Access is checked before the 422 checks on the new routes, so they reveal nothing
-about a plan the user can't see. 401 and 503 are as today.
+On the new routes, access is checked before every 422 check that reads stored data
+and before the search text, so they reveal nothing about a plan the user can't see.
+Only an invalid share body answers 422 first, whatever the plan. 401 and 503 are as
+today.
 
 ### Data Model Changes
 
-Migration `0003`, new table `release_plan_shares`. Existing plans start unshared.
+Migration `0002` (update existing), new table `release_plan_shares`. Existing plans start unshared.
 
 | Column | Definition |
 | --- | --- |
 | `plan_id` | FK `release_plans.id`, `ON DELETE CASCADE` |
 | `user_id` | FK `users.id`, `ON DELETE CASCADE` |
-| `access` | `text NOT NULL`, check `access IN ('read', 'write')` |
+| `access` | `varchar NOT NULL`, check `ck_release_plan_shares_access`: `access IN ('read', 'write')` |
 | `created_at` | `timestamptz NOT NULL DEFAULT now()` |
 
 Primary key `(plan_id, user_id)` and index `ix_release_plan_shares_user_id`.
 Downgrade drops the table.
 
+In Python, `access` is the `StrEnum` `ShareAccess` (`READ = "read"`,
+`WRITE = "write"`), mapped with SQLAlchemy's `Enum` and `native_enum=False`,
+`create_constraint=True`, `length=None`, the constraint's name and a
+`values_callable` that stores the values, not the member names. It isn't a native
+PostgreSQL enum, whose values are harder to change in a migration. `owner` isn't
+part of it: it is never stored here, it comes from `release_plans.owner_id`.
+
 ### Tasks
 
 Server:
 
-- [ ] Add the migration and the `ReleasePlanShare` model.
-- [ ] Add `api/shared/release_plan/access.py`: `plan_access(session, plan_id,
+- [x] Add the migration, the `ShareAccess` enum and the `ReleasePlanShare` model in
+  `app/core/models.py`. Use `ShareAccess` instead of plain strings for the stored
+  level. A `db` test checks that the stored value is `read` and that the database
+  rejects any other value.
+- [x] Add `api/shared/release_plan/access.py`: `plan_access(session, plan_id,
   user_id)` returns `owner`, `write`, `read` or None, and `require_owner(...)`
   raises `ApiError` 404 or 403. It is shared because more than 3 slices need it
   (update, delete, search, share, and list and revoke in Phase 3).
-- [ ] Add `search_share_users.py` and `share_plan.py`, each with its own schemas
+- [x] Add `search_share_users.py` and `share_plan.py`, each with its own schemas
   and queries, and register them in `router.py`. `share_plan` inserts with
   `ON CONFLICT (plan_id, user_id) DO UPDATE` in one transaction and leaves the
   plan's `updated_at` unchanged.
-- [ ] Add `access` to `PlanSummary` in the module's `schemas.py`.
-- [ ] Move the REST queries into their slices: `list_plans.py` (own and shared
+- [x] Add `access` to `PlanSummary` in the module's `schemas.py`, for list, get and
+  create (`create_plan.py` returns `owner`). `update_plan.py` gets its own
+  response schema with today's fields, without `access`.
+- [x] Move the REST queries into their slices: `list_plans.py` (own and shared
   plans through a left join on the user's shares, with the same order, page size
-  and total), `get_plan.py` and `update_plan.py` (write access required).
+  and total), `get_plan.py` and `update_plan.py` (`plan_access` must return
+  `owner` or `write`).
   `delete_plan.py` uses `require_owner`.
-- [ ] Move the owner-only queries into the MCP slices `list_release_plans.py`,
+- [x] Move the owner-only queries into the MCP slices `list_release_plans.py`,
   `get_release_plan.py` and `update_release_plan.py`. `app/core/plans.py` keeps
   what both sides use: `create_plan`, the records, the limits and field checks.
-- [ ] Unit tests for each slice, including every error in the table, and a `db`
+- [x] Unit tests for each slice, including every error in the table, and a `db`
   test with three users (owner, recipient, stranger) covering list, total,
   paging, get, PUT, DELETE and the MCP tools. Update
   `tests/fixtures/openapi.json`.
 
 Client:
 
-- [ ] `lib/releasePlan/planTypes.ts` and `planApi.ts`: `access`, the share types,
+- [x] `lib/releasePlan/planTypes.ts` and `planApi.ts`: `access`, the share types,
   `searchShareUsers` and `sharePlan`.
-- [ ] `releasePlanStore.tsx`: `loadPlan(id, plan, access)`, and expose `access`
+- [x] `releasePlanStore.tsx`: `loadPlan(id, plan, access)`, and expose `access`
   and `readOnly`. In read-only mode `dispatch` ignores every action except the
   store's own load and clear, as a safety net behind the disabled controls.
-  Pass `access` from `ReleasePlanBoardPage`, and `owner` from
-  `ReleasePlanHomePage`.
-- [ ] Add `components/releasePlan/SharePlanModal.tsx`, on `useDialog`, and
+  `ReleasePlanBoardPage` passes the `access` of the `GET`, and
+  `ReleasePlanHomePage` the one of the `POST` (through `onCreated` of
+  `AdoConnectModal`).
+- [x] Add `components/releasePlan/SharePlanModal.tsx`, on `useDialog`, and
   `components/icons/ShareIcon.tsx`. Search waits 300 ms after typing and aborts
   the previous request. The suggestions are an accessible combobox (arrow keys,
   Enter, Esc closes only the panel) with the email in a smaller font under the
   name. Selected users are listed with an X button named `Remove <name>`.
-- [ ] `PlanList.tsx`: a Share icon button before Delete for owned plans; for
+- [x] `PlanList.tsx`: a Share icon button before Delete for owned plans; for
   shared plans, no Share or Delete, and the "Shared with you" badge with the
   level. `BoardToolbar.tsx`: a Share button for the owner, the same badge
   otherwise. After sharing, close the modal and toast
   `Plan shared with <n> user(s): <plan name>`.
-- [ ] Read-only board: a notice above the board and no editing in `BoardToolbar`
+- [x] Read-only board: a notice above the board and no editing in `BoardToolbar`
   (plan name as text; no Sync, Autosave, save status or Save), `ModeSwitch`,
   `Board` and `FlippedBoard` (no drag, selection or `GapButton`; hint without
   the editing instructions), `EpicHeader`, `FeatureCard`, `MilestoneLabel`,
   `FlagLabel` and `TableView` (milestone as text). Epic and Feature details,
   views, zoom, filters and Export PNG keep working.
-- [ ] Unit tests: the modal (search, empty result, select, remove, error, success),
+- [x] Unit tests: the modal (search, empty result, select, remove, error, success),
   list and toolbar per access level, and the read-only board in the three views.
-- [ ] Update `docs/release-plan.md` (sharing, read-only) and
+- [x] Update `docs/release-plan.md` (sharing, read-only) and
   `docs/architecture.md` (data model, visibility, routes, MCP scope).
 
 ### Verification Plan
@@ -291,7 +317,47 @@ Client:
   all of them; MCP `get_release_plan` as the recipient answers not found.
 
 ### Phase Summary
-_(write when phase completes)_
+**Done.** The owner shares a plan as Read only from the saved plans list or the
+board. Recipients see it in their list with a badge and open it as a read-only
+board. REST follows owner and share access; the MCP tools query owned plans only.
+
+**Notes for the next phases**
+
+- `0002` now also creates `release_plan_shares`. A database already upgraded with
+  the Phase 1 version of `0002` doesn't get the table: recreate it, or run
+  `alembic downgrade 0001` and `alembic upgrade head` (plans are kept).
+- `access.py` has `plan_access` and `require_owner`; `errors.py` has
+  `FORBIDDEN_RESPONSES` for routes that can answer 403. PUT still checks the body
+  before the access, as before; the search checks the access
+  first, and the share route right after its request model (`SharePlanRequest`).
+- `SharedUser` (the item for Phase 3) is in `share_plan.py`. PUT already saves for
+  a stored `write` level; Phase 4 only has to let `share_plan.py` grant it.
+- The client store keeps plan, id and access in one reducer state, and ignores
+  every edit with `read` access. `SharedBadge.tsx` already maps `write` to "Can
+  edit".
+- `SharePlanModal.tsx` always sends `read`, and its description says that people
+  can view but not change the plan: Phase 4 must change both.
+
+**Open minor findings (QA)**
+
+- The modal hides already selected users from the 10 results, so with more than
+  10 matches it can show fewer, or a wrong "No users found".
+- Deleting a recipient or the plan in the middle of a share request answers 500,
+  and more than 32767 user ids answer 503. Nothing is saved in either case.
+- Closing the modal while sharing shows no result, although the server may have
+  shared the plan.
+- After a failed share, a browser probably loses the focus of the Share button.
+
+**Verification (2026-12-31), all passed**
+
+- `compileall`: exit 0. `mcp_contract.json` is unchanged.
+- Server tests with a database: 1863 passed, 2 failed (the baseline failures),
+  1 skipped (live Azure DevOps smoke test). `test_architecture.py` passes, and
+  the three-user `db` test shows the expected access for each user.
+- Client: build passes, 1188 tests passed.
+- QA: no Blocker or Major findings, 1 cycle, and a second review after the share
+  route changed to receive its request model. Not tested: Docker Compose, a real
+  OIDC login, and the look and focus behavior in a real browser.
 
 ## Phase 3: See and revoke access
 Status: Not started
@@ -350,9 +416,10 @@ Covers: R4, R7, R8 (S28)
 | --- | --- | --- |
 | Modified | `POST /api/plan/{id}/share` | `access` also accepts `"write"` |
 
-The 422 message becomes `Access must be read or write.`. `GET /api/plan`,
-`GET /api/plan/{id}`, `PUT /api/plan/{id}` and `GET /api/plan/{id}/share` now
-return `"write"` for these users, with the shape of Phase 2.
+The 422 message becomes `Invalid request: body.access: Input should be 'read' or
+'write'`. `GET /api/plan`,
+`GET /api/plan/{id}` and `GET /api/plan/{id}/share` now return `"write"` for these
+users, with the shape of Phase 2. `PUT /api/plan/{id}` now saves for them.
 
 ### Data Model Changes
 
@@ -361,7 +428,7 @@ None. The check constraint already allows `write`.
 ### Tasks
 
 - [ ] Server: accept `write` in `share_plan.py`. Check that PUT with `write`
-  access updates the plan, keeps `owner_id` and returns `access: "write"`.
+  access updates the plan and keeps `owner_id`.
 - [ ] `SharePlanModal.tsx`: two toggles, **Read only** (on by default) and **Full
   access**, as a radio group styled like the Autosave switch, so exactly one is
   on. The level applies to every selected user.

@@ -5,6 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.shared.release_plan.access import PlanAccess
 
 PlanProjectType = Literal["onprem", "cloud"]
 
@@ -20,6 +21,8 @@ class PlanSummary(BaseModel):
     project_name: str = Field(alias="projectName")
     created_at: datetime = Field(alias="createdAt")
     updated_at: datetime = Field(alias="updatedAt")
+    # The signed-in user's access to the plan.
+    access: PlanAccess
 
 
 class PlanDetail(PlanSummary):

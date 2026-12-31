@@ -14,7 +14,6 @@ import pytest
 from ado_fakes import PROJECT_NAME, FakeAdo, mock_http_client, synthetic_backlog, work_item
 from app.core.config import Settings
 from app.core.db import DB_UNAVAILABLE
-from app.core import plans
 from app.core.plans import PlanDetailRecord, PlanRecord
 from app.mcp_server.shared import saved_projects as projects
 from app.mcp_server.shared.release_plan import hydration, results
@@ -23,6 +22,7 @@ from app.mcp_server.tools.ado import ado_fetch_backlog as ado_tools
 from app.mcp_server.shared.errors import UNEXPECTED_ERROR
 from app.mcp_server.tools.release_plan import (
     create_release_plan,
+    get_release_plan,
     list_release_plans,
     update_release_plan,
     validate_release_plan,
@@ -84,7 +84,7 @@ def settings(monkeypatch):
 
 
 class Store:
-    """In-memory stand-in for the `plans` service functions."""
+    """In-memory stand-in for the plan queries."""
 
     def __init__(self) -> None:
         self.rows: dict[int, PlanDetailRecord] = {}
@@ -126,9 +126,10 @@ async def _fake_session():
 @pytest.fixture()
 def store(monkeypatch):
     fake = Store()
-    monkeypatch.setattr(plans, "create_plan", fake.create_plan)
-    monkeypatch.setattr(plans, "get_plan", fake.get_plan)
-    monkeypatch.setattr(plans, "update_plan", fake.update_plan)
+    monkeypatch.setattr(create_release_plan.plans, "create_plan", fake.create_plan)
+    monkeypatch.setattr(get_release_plan, "_get_owned_plan", fake.get_plan)
+    monkeypatch.setattr(update_release_plan, "_get_owned_plan", fake.get_plan)
+    monkeypatch.setattr(update_release_plan, "_update_owned_plan", fake.update_plan)
     with deps.override_providers(session=_fake_session):
         yield fake
 
@@ -677,7 +678,7 @@ def test_list_items_have_id_and_board_url_and_no_board_from_the_service(monkeypa
         record = PlanRecord(id=7, name="P", project_type="cloud", project_name="Proj", created_at=now, updated_at=now)
         return [record], 1
 
-    monkeypatch.setattr(plans, "list_plans", fake_list)
+    monkeypatch.setattr(list_release_plans, "_list_owned_plans", fake_list)
     with deps.override_providers(session=_fake_session), deps.bind_user(1):
         result = ok("list_release_plans", {})
     item = result["items"][0]
@@ -798,7 +799,7 @@ def test_list_passes_the_current_user(monkeypatch):
         seen.append(owner_id)
         return [], 0
 
-    monkeypatch.setattr(plans, "list_plans", fake_list)
+    monkeypatch.setattr(list_release_plans, "_list_owned_plans", fake_list)
     with deps.override_providers(session=_fake_session), deps.bind_user(7):
         ok("list_release_plans", {})
     assert seen == [7]
@@ -808,7 +809,7 @@ def test_a_plan_not_visible_to_the_caller_looks_like_not_found(store, monkeypatc
     async def invisible(session, plan_id, owner_id):
         return None
 
-    monkeypatch.setattr(plans, "get_plan", invisible)
+    monkeypatch.setattr(get_release_plan, "_get_owned_plan", invisible)
     with deps.bind_user(3):
         assert "not found" in failure("get_release_plan", {"planId": 1}).lower()
 

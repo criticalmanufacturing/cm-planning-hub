@@ -4,8 +4,11 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import plans
+from app.core.models import ReleasePlanRow
+from app.core.plans import PlanDetailRecord, _detail, _valid_id
 from app.mcp_server.shared import deps
 from app.mcp_server.shared.errors import guarded
 from app.mcp_server.shared.release_plan.results import PlanDetail, _board_url, _not_found
@@ -20,10 +23,21 @@ GET_DESCRIPTION = (
 _READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
 
+async def _get_owned_plan(session: AsyncSession, plan_id: int, owner_id: int) -> PlanDetailRecord | None:
+    """The plan, or None when the id is unknown or `owner_id` doesn't own it."""
+    if not _valid_id(plan_id):
+        return None
+    result = await session.execute(
+        select(ReleasePlanRow).where(ReleasePlanRow.id == plan_id, ReleasePlanRow.owner_id == owner_id)
+    )
+    row = result.scalar_one_or_none()
+    return _detail(row) if row else None
+
+
 @guarded()
 async def get_release_plan(planId: int) -> dict[str, Any]:
     async with deps.db_session() as session:
-        plan = await plans.get_plan(session, planId, deps.current_user_id())
+        plan = await _get_owned_plan(session, planId, deps.current_user_id())
     if plan is None:
         raise _not_found(planId)
     result = PlanDetail.model_validate(plan, from_attributes=True).model_dump(by_alias=True, mode="json")

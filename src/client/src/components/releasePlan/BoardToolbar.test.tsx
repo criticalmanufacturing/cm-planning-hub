@@ -13,6 +13,8 @@ function setup(saveStatus: SaveStatus, autosave: boolean) {
     "/board",
     <BoardToolbar
       plan={samplePlan()}
+      access="owner"
+      onShare={() => undefined}
       view="board"
       onViewChange={() => undefined}
       zoom={1}

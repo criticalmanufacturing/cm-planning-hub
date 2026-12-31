@@ -94,7 +94,7 @@ function startServer(options: { backlogStatus?: number; connectStatus?: number }
       );
     }
     if (url === "/api/plan" && method === "POST") {
-      plan = { id: 42, ...body, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z" };
+      plan = { id: 42, ...body, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z", access: "owner" };
       return json(plan, 201);
     }
     if (url === "/api/plan/42") {

@@ -5,6 +5,7 @@ import { Board } from "../components/releasePlan/Board";
 import { BoardToolbar, type BoardView } from "../components/releasePlan/BoardToolbar";
 import "../components/releasePlan/releasePlan.css";
 import { ReleasePlanLayout } from "../components/releasePlan/ReleasePlanLayout";
+import { SharePlanModal } from "../components/releasePlan/SharePlanModal";
 import { UnsavedChangesDialog } from "../components/releasePlan/UnsavedChangesDialog";
 import { usePlanPersistence, type PlanPersistence } from "../components/releasePlan/usePlanPersistence";
 import { SummaryCards } from "../components/releasePlan/SummaryCards";
@@ -17,6 +18,7 @@ import { ApiError } from "../lib/monteCarlo/api";
 import type { AdoBacklog, AdoConnection } from "../lib/releasePlan/adoTypes";
 import { computeBoardLayout, type BoardOrientation } from "../lib/releasePlan/layout";
 import { getPlan } from "../lib/releasePlan/planApi";
+import type { PlanAccess } from "../lib/releasePlan/planTypes";
 import { diffBacklog, type SyncDiff } from "../lib/releasePlan/syncDiff";
 import type { ReleasePlan, WorkItemRef } from "../lib/releasePlan/types";
 import { normalizePlan } from "../lib/releasePlan/validate";
@@ -38,6 +40,9 @@ interface PendingSync {
  *
  * Export PNG ({@link useExportPng}) works from both views.
  *
+ * The owner can share the plan ({@link SharePlanModal}). With read-only access
+ * a notice is shown above the board and nothing on it can be changed.
+ *
  * Sync from ADO opens {@link AdoSyncModal}: the connection is read-only from
  * `plan.source`, only the PAT is typed
  * in, and a board without a connection can't be synced. The fetched backlog
@@ -46,8 +51,18 @@ interface PendingSync {
  * Cancel changes nothing. The PAT never leaves the modal's state. A sync is
  * an ordinary change, so it is saved like any other.
  */
-function BoardWorkspace({ plan, persistence }: { plan: ReleasePlan; persistence: PlanPersistence }) {
-  const { dispatch } = useReleasePlan();
+function BoardWorkspace({
+  planId,
+  plan,
+  access,
+  persistence,
+}: {
+  planId: number;
+  plan: ReleasePlan;
+  access: PlanAccess;
+  persistence: PlanPersistence;
+}) {
+  const { dispatch, readOnly } = useReleasePlan();
   const { showInfo } = useToast();
   const [view, setView] = useState<BoardView>("board");
   const [zoom, setZoom] = useState(1);
@@ -55,6 +70,8 @@ function BoardWorkspace({ plan, persistence }: { plan: ReleasePlan; persistence:
   const [openItem, setOpenItem] = useState<WorkItemRef | null>(null);
   const [boardKey, setBoardKey] = useState(0);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const closeShare = useCallback(() => setShareOpen(false), []);
   const [pendingSync, setPendingSync] = useState<PendingSync | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const layout = useMemo(() => computeBoardLayout(plan, orientation), [plan, orientation]);
@@ -90,8 +107,15 @@ function BoardWorkspace({ plan, persistence }: { plan: ReleasePlan; persistence:
 
   return (
     <div className="rp">
+      {readOnly && (
+        <p role="note" className="readOnlyNotice">
+          This release plan is read only. You can browse and export it, but you can't make changes.
+        </p>
+      )}
       <BoardToolbar
         plan={plan}
+        access={access}
+        onShare={() => setShareOpen(true)}
         view={view}
         onViewChange={setView}
         zoom={zoom}
@@ -117,12 +141,13 @@ function BoardWorkspace({ plan, persistence }: { plan: ReleasePlan; persistence:
       <WorkItemModal plan={plan} item={openItem} onNavigate={setOpenItem} onClose={closeItem} />
       <AdoSyncModal open={syncOpen} source={plan.source} onClose={closeSync} onBacklog={onBacklog} />
       <SyncPreviewDialog diff={pendingSync ? pendingSync.diff : null} onApply={onApplySync} onCancel={cancelSync} />
+      <SharePlanModal plan={shareOpen ? { id: planId, name: plan.name } : null} onClose={closeShare} />
     </div>
   );
 }
 
 /** A loaded plan: persistence (autosave/save), the unsaved-changes guard and the workspace. Remount per plan id. */
-function LoadedBoard({ planId, plan }: { planId: number; plan: ReleasePlan }) {
+function LoadedBoard({ planId, plan, access }: { planId: number; plan: ReleasePlan; access: PlanAccess }) {
   const persistence = usePlanPersistence(planId, plan);
   const { status, saveNow, hasUnsaved } = persistence;
   const blocker = useBlocker(({ currentLocation, nextLocation }) => hasUnsaved() && currentLocation.pathname !== nextLocation.pathname);
@@ -159,7 +184,7 @@ function LoadedBoard({ planId, plan }: { planId: number; plan: ReleasePlan }) {
 
   return (
     <>
-      <BoardWorkspace plan={plan} persistence={persistence} />
+      <BoardWorkspace planId={planId} plan={plan} access={access} persistence={persistence} />
       <UnsavedChangesDialog
         open={blocker.state === "blocked"}
         saving={guardSaving}
@@ -204,7 +229,7 @@ function parsePlanId(raw: string | undefined): number | null {
 export function ReleasePlanBoardPage() {
   const { id: rawId } = useParams();
   const planKey = parsePlanId(rawId);
-  const { plan, planId, loadPlan, clearPlan } = useReleasePlan();
+  const { plan, planId, access, loadPlan, clearPlan } = useReleasePlan();
   const { showError } = useToast();
   const navigate = useNavigate();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
@@ -243,7 +268,7 @@ export function ReleasePlanBoardPage() {
           leave("This release plan could not be read");
           return;
         }
-        loadPlan(planKey, loaded);
+        loadPlan(planKey, loaded, detail.access);
       },
       (exc: unknown) => {
         if (controller.signal.aborted) {
@@ -267,10 +292,10 @@ export function ReleasePlanBoardPage() {
     [planKey, clearPlan],
   );
 
-  if (planKey !== null && plan !== null && planId === planKey) {
+  if (planKey !== null && plan !== null && planId === planKey && access !== null) {
     return (
       <ReleasePlanLayout page="Board">
-        <LoadedBoard key={planKey} planId={planKey} plan={plan} />
+        <LoadedBoard key={planKey} planId={planKey} plan={plan} access={access} />
       </ReleasePlanLayout>
     );
   }

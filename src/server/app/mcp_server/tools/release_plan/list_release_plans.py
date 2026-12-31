@@ -5,9 +5,11 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import plans
-from app.core.plans import PLAN_PAGE_SIZE
+from app.core.models import ReleasePlanRow
+from app.core.plans import PLAN_PAGE_SIZE, PlanRecord, _summary
 from app.mcp_server.shared import deps
 from app.mcp_server.shared.errors import guarded
 from app.mcp_server.shared.release_plan.results import _summary_result
@@ -25,12 +27,28 @@ LIST_DESCRIPTION = (
 _READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
 
+async def _list_owned_plans(session: AsyncSession, page: int, owner_id: int) -> tuple[list[PlanRecord], int]:
+    """One page of the plans `owner_id` owns (most recently updated first) and
+    their total count; plans shared with them are left out."""
+    total = await session.scalar(
+        select(func.count()).select_from(ReleasePlanRow).where(ReleasePlanRow.owner_id == owner_id)
+    ) or 0
+    result = await session.execute(
+        select(ReleasePlanRow)
+        .where(ReleasePlanRow.owner_id == owner_id)
+        .order_by(ReleasePlanRow.updated_at.desc(), ReleasePlanRow.id.desc())
+        .limit(PLAN_PAGE_SIZE)
+        .offset((page - 1) * PLAN_PAGE_SIZE)
+    )
+    return [_summary(row) for row in result.scalars()], total
+
+
 @guarded()
 async def list_release_plans(page: int = 1) -> dict[str, Any]:
     if page < 1:
         raise ToolError(PAGE_INVALID)
     async with deps.db_session() as session:
-        items, total = await plans.list_plans(session, page, deps.current_user_id())
+        items, total = await _list_owned_plans(session, page, deps.current_user_id())
     return {
         "items": [_summary_result(item) for item in items],
         "total": total,

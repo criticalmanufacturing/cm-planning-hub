@@ -22,6 +22,7 @@ const summary = (id: number, over: Partial<PlanSummary> = {}): PlanSummary => ({
   projectName: "Proj",
   createdAt: "2026-11-01T08:00:00Z",
   updatedAt: "2026-11-03T10:15:00Z",
+  access: "owner",
   ...over,
 });
 
@@ -197,5 +198,41 @@ describe("PlanList", () => {
     expect(await screen.findByRole("link", { name: "Plan 7" })).toBeInTheDocument();
     expect(screen.queryByText(/No saved release plans yet/)).not.toBeInTheDocument();
     expect(listMock).toHaveBeenLastCalledWith(1, expect.any(AbortSignal));
+  });
+});
+
+describe("PlanList sharing", () => {
+  const rowOf = (name: string) => screen.getByRole("link", { name }).closest("tr") as HTMLElement;
+
+  it("offers Share before Delete on owned plans", async () => {
+    listMock.mockResolvedValue(response([summary(1)]));
+    renderList();
+    await screen.findByRole("table");
+    const row = within(rowOf("Plan 1"));
+    expect(row.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Share Plan 1", "Delete Plan 1"]);
+    expect(row.queryByText(/Shared with you/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["read", "Shared with you · Read only"],
+    ["write", "Shared with you · Can edit"],
+  ] as const)("shows a plan shared with %s access with a badge and no actions", async (access, badge) => {
+    listMock.mockResolvedValue(response([summary(2, { access })]));
+    renderList();
+    await screen.findByRole("table");
+    const row = within(rowOf("Plan 2"));
+    expect(row.getByText(badge)).toBeInTheDocument();
+    expect(row.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("opens and closes the share dialog for the row's plan", async () => {
+    const user = userEvent.setup();
+    listMock.mockResolvedValue(response([summary(1)]));
+    renderList();
+    await user.click(await screen.findByRole("button", { name: "Share Plan 1" }));
+    const dialog = screen.getByRole("dialog", { name: "Share release plan" });
+    expect(dialog).toHaveTextContent("Plan 1");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

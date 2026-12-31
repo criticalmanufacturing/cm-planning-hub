@@ -17,11 +17,12 @@ const location = () => screen.getByTestId("location").textContent;
 
 /** Board stub that shows the store's plan name, Epic titles and server id. */
 function BoardStub() {
-  const { plan, planId } = useReleasePlan();
+  const { plan, planId, access } = useReleasePlan();
   return (
     <>
       <p>board: {plan?.name ?? "none"}</p>
       <p data-testid="board-id">{String(planId)}</p>
+      <p data-testid="board-access">{String(access)}</p>
       <p data-testid="board-epics">{plan?.epics.map((e) => e.title).join(" | ")}</p>
     </>
   );
@@ -40,7 +41,7 @@ function mockServer(backlog = makeBacklog(), plan?: () => Response) {
     if (url === "/api/plan") {
       if (plan) return plan();
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return json({ id: 42, ...body, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z" }, 201);
+      return json({ id: 42, ...body, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z", access: "owner" }, 201);
     }
     throw new Error(`unexpected ${url}`);
   });
@@ -73,7 +74,7 @@ describe("ReleasePlanHomePage", () => {
           projectType: "cloud",
           projectName: "Proj",
           createdAt: "2026-11-01T08:00:00Z",
-          updatedAt: "2026-11-02T08:00:00Z",
+          updatedAt: "2026-11-02T08:00:00Z", access: "owner",
         },
       ],
       total: 1,
@@ -121,6 +122,7 @@ describe("ReleasePlanHomePage", () => {
     await createFromAdo(user);
     expect(await screen.findByText("board: Proj – Feature Release Plan")).toBeInTheDocument();
     expect(screen.getByTestId("board-id")).toHaveTextContent("42");
+    expect(screen.getByTestId("board-access")).toHaveTextContent("owner");
     expect(screen.getByTestId("board-epics")).toHaveTextContent("Wave 1 | Wave 2 | Features without an Epic");
     expect(location()).toBe("/release-plan/42");
     const toasts = screen.getAllByRole("status").map((el) => el.textContent);

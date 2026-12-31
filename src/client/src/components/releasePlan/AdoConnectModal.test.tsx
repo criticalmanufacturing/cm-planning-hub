@@ -27,7 +27,7 @@ function mockFetch(handlers: { connect?: Handler; backlog?: Handler; plan?: Hand
       return handlers.backlog ? handlers.backlog(body, init) : json(makeBacklog());
     }
     if (url === "/api/plan") {
-      return handlers.plan ? handlers.plan(body, init) : json({ id: 7, ...body, projectType: body.projectType, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z" }, 201);
+      return handlers.plan ? handlers.plan(body, init) : json({ id: 7, ...body, projectType: body.projectType, createdAt: "2026-11-03T10:00:00Z", updatedAt: "2026-11-03T10:00:00Z", access: "owner" }, 201);
     }
     throw new Error(`unexpected ${url}`);
   });
@@ -453,9 +453,10 @@ describe("AdoConnectModal", () => {
       const body = JSON.parse(String(init.body)) as { name: string; projectType: string; projectName: string; state: ReleasePlan };
       expect(body).toMatchObject({ name: "Q4 plan", projectType: "cloud", projectName: "Proj" });
       expect(body.state.name).toBe("Q4 plan");
-      const [id, plan] = onCreated.mock.calls[0] as [number, ReleasePlan];
+      const [id, plan, , access] = onCreated.mock.calls[0] as [number, ReleasePlan, string[], string];
       expect(id).toBe(7);
       expect(plan.name).toBe("Q4 plan");
+      expect(access).toBe("owner");
     });
 
     it("shows a POST error inline and keeps the modal open", async () => {
